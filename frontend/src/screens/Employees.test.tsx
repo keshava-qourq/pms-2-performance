@@ -236,4 +236,125 @@ describe("Employees screen", () => {
 
     expect(await screen.findByText(/name is too long/i)).toBeInTheDocument();
   });
+
+  it("[AC-012] uploading a CSV POSTs it as multipart form data and shows the processed summary", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+    renderScreen();
+    await screen.findByText("Alice Manager");
+
+    const file = new File(["name,email,role\nCarol,carol@example.com,employee"], "employees.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(screen.getByLabelText(/csv file/i), { target: { files: [file] } });
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      id: "job-1",
+      status: "completed",
+      total_rows: 1,
+      created_count: 1,
+      updated_count: 0,
+      failed_count: 0,
+      row_errors: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+
+    fireEvent.click(screen.getByRole("button", { name: /^upload csv$/i }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/admin/imports",
+        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      ),
+    );
+    expect(await screen.findByText(/1 created, 0 updated, 0 failed/i)).toBeInTheDocument();
+  });
+
+  it("[AC-013] a completed import with rejected rows reports which rows failed and why", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+    renderScreen();
+    await screen.findByText("Alice Manager");
+
+    const file = new File(["name,email\n,bad-email"], "employees.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText(/csv file/i), { target: { files: [file] } });
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      id: "job-2",
+      status: "completed",
+      total_rows: 2,
+      created_count: 1,
+      updated_count: 0,
+      failed_count: 1,
+      row_errors: [
+        { row_number: 2, email: "bad-email", errors: ["Name is required", "Invalid email"] },
+      ],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+
+    fireEvent.click(screen.getByRole("button", { name: /^upload csv$/i }));
+
+    expect(await screen.findByText(/1 created, 0 updated, 1 failed/i)).toBeInTheDocument();
+    expect(screen.getByText(/rows that need fixing/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/row 2 \(bad-email\): name is required, invalid email/i),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-012] a queued import can be checked for the latest summary without corrupting the view", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+    renderScreen();
+    await screen.findByText("Alice Manager");
+
+    const file = new File(["name,email\nCarol,carol@example.com"], "employees.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(screen.getByLabelText(/csv file/i), { target: { files: [file] } });
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      id: "job-3",
+      status: "queued",
+      total_rows: null,
+      created_count: 0,
+      updated_count: 0,
+      failed_count: 0,
+      row_errors: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^upload csv$/i }));
+
+    expect(await screen.findByText(/import queued/i)).toBeInTheDocument();
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      id: "job-3",
+      status: "completed",
+      total_rows: 1,
+      created_count: 1,
+      updated_count: 0,
+      failed_count: 0,
+      row_errors: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:05:00Z",
+    });
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+    fireEvent.click(screen.getByRole("button", { name: /check import status/i }));
+
+    await waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith("/admin/imports/job-3"));
+    expect(await screen.findByText(/1 created, 0 updated, 0 failed/i)).toBeInTheDocument();
+  });
+
+  it("[AC-013] an invalid file is rejected with a readable error and no upload call", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(page([ALICE], 1));
+    renderScreen();
+    await screen.findByText("Alice Manager");
+
+    fireEvent.click(screen.getByRole("button", { name: /^upload csv$/i }));
+
+    expect(await screen.findByText(/choose a csv file to upload/i)).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenCalledTimes(1); // only the initial GET
+  });
 });

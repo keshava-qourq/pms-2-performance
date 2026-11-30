@@ -5,16 +5,20 @@ comes from docker-compose.yml through .env.example, so the health check reports
 what the running deployment can actually reach.
 """
 
+import csv
+import io
 import os
+import re
 import secrets
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
 from app.errors import EMPLOYEE_ALREADY_ERASED, EMPLOYEE_NOT_FOUND, FEEDBACK_RECIPIENT_NOT_FOUND
-from app.models import AuditLog, Consent, Employee, Feedback, Goal, KeyResult
+from app.models import AuditLog, Consent, CsvImportJob, Employee, Feedback, Goal, KeyResult
 from app.schemas import ConsentRequest, FeedbackCreate, GoalCreate, ManagerSummary, MeResponse
 from app.security import hash_password, verify_password
+from app.storage import new_key, read_bytes, save_bytes
 
 # The only employee fields performance management needs (AC-039, NFR-003):
 # identity, role and reporting line. Creation -- whether through POST
@@ -239,6 +243,176 @@ def erase_employee(db: Session, actor: Employee, employee_id: str) -> Employee:
     db.commit()
     db.refresh(employee)
     return employee
+
+
+# CSV columns POST /admin/imports accepts (US-005, AC-012): the three
+# minimised fields every employee needs plus an optional reporting-line
+# column, named by email rather than an internal id since a CSV author has
+# no reason to know one.
+_IMPORT_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_IMPORT_VALID_ROLES = ("employee", "manager", "hr_admin")
+
+
+def parse_csv_rows(content: bytes) -> list[dict[str, str | None]]:
+    """Parse the bytes of an uploaded CSV into one dict per data row, keyed
+    by header name (AC-012). A column the file's header lacks simply yields
+    ``None`` for every row, which ``validate_csv_import_row`` reports as a
+    missing required field rather than raising (AC-013, NFR-009)."""
+    text = content.decode("utf-8-sig")
+    reader = csv.DictReader(io.StringIO(text))
+    return list(reader)
+
+
+def validate_csv_import_row(
+    db: Session, row: dict[str, str | None]
+) -> tuple[dict | None, list[str]]:
+    """Validate one CSV row (AC-012, AC-013, NFR-009).
+
+    Checks that ``name``, ``email`` and ``role`` are present and well-formed,
+    and that ``manager_email`` -- when given -- resolves to an existing
+    employee. Returns the shaped data to create/update the employee with, or
+    the list of reasons the row was rejected; never both, so a caller only
+    has to check whether the error list is empty.
+    """
+    errors: list[str] = []
+    name = (row.get("name") or "").strip()
+    email = (row.get("email") or "").strip().lower()
+    role = (row.get("role") or "").strip().lower()
+    manager_email = (row.get("manager_email") or "").strip().lower() or None
+
+    if not name:
+        errors.append("name is required")
+    if not email:
+        errors.append("email is required")
+    elif not _IMPORT_EMAIL_RE.match(email):
+        errors.append("email is not a valid email address")
+    if not role:
+        errors.append("role is required")
+    elif role not in _IMPORT_VALID_ROLES:
+        errors.append("role must be one of employee, manager, hr_admin")
+
+    manager_id = None
+    if manager_email:
+        manager = db.query(Employee).filter(Employee.email == manager_email).first()
+        if manager is None:
+            errors.append("manager_email does not exist")
+        else:
+            manager_id = manager.id
+
+    if errors:
+        return None, errors
+    return {"name": name, "email": email, "role": role, "manager_id": manager_id}, []
+
+
+def apply_csv_import_row(db: Session, data: dict) -> str:
+    """Create or update the one employee ``data`` describes, matching an
+    existing row by email (AC-012). Returns ``"created"`` or ``"updated"``.
+
+    Matching by email rather than an id makes re-importing the same file
+    (or arq redelivering the same job twice, NFR-006) safe: the second run
+    updates the same row instead of creating a duplicate.
+    """
+    existing = db.query(Employee).filter(Employee.email == data["email"]).first()
+    if existing is None:
+        create_employee(db, data)
+        return "created"
+    existing.name = data["name"]
+    existing.role = data["role"]
+    if data.get("manager_id") is not None:
+        existing.manager_id = data["manager_id"]
+    db.add(existing)
+    db.commit()
+    return "updated"
+
+
+def create_csv_import_job(
+    db: Session, *, uploaded_by: str, content: bytes, filename: str | None
+) -> CsvImportJob:
+    """Store the uploaded CSV bytes and record a new queued import job for
+    it (AC-012, AC-014, NFR-006). The file itself never goes through the
+    message queue -- only the job id does (``app.queue.CsvImportJobMessage``)
+    -- so the worker reads it back by ``file_key`` instead."""
+    key = new_key("csv-imports", filename or "import.csv")
+    save_bytes(key, content, content_type="text/csv")
+    job = CsvImportJob(
+        status="queued",
+        uploaded_by=uploaded_by,
+        file_key=key,
+        total_rows=None,
+        created_count=0,
+        updated_count=0,
+        failed_count=0,
+        row_errors=[],
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def run_csv_import_job(db: Session, job_id: str) -> CsvImportJob | None:
+    """Process a queued CSV import job end to end (AC-012, AC-013, AC-014,
+    NFR-006, NFR-009): read the stored file, validate every row, and create
+    or update only the rows that pass. A row that fails validation (or
+    raises while being saved) never touches the database and never blocks a
+    different, valid row from going through -- it is only recorded in
+    ``row_errors`` with its row number and why.
+
+    Returns ``None`` when ``job_id`` names no job. Safe to run twice: an
+    already ``"completed"`` job is returned unchanged rather than
+    reprocessed, and even a full rerun would only re-apply the same
+    create/update decisions (matched by email), so arq redelivering this job
+    after it already completed is harmless.
+    """
+    job = db.get(CsvImportJob, job_id)
+    if job is None:
+        return None
+    if job.status == "completed":
+        return job
+
+    job.status = "processing"
+    db.commit()
+
+    content = read_bytes(job.file_key)
+    rows = parse_csv_rows(content)
+    created = updated = failed = 0
+    row_errors: list[dict] = []
+
+    for row_number, row in enumerate(rows, start=1):
+        data, errors = validate_csv_import_row(db, row)
+        if errors:
+            failed += 1
+            row_errors.append(
+                {"row_number": row_number, "email": (row.get("email") or None), "errors": errors}
+            )
+            continue
+        try:
+            outcome = apply_csv_import_row(db, data)
+        except Exception:  # noqa: BLE001 -- one bad row must never abort the batch
+            db.rollback()
+            failed += 1
+            row_errors.append(
+                {
+                    "row_number": row_number,
+                    "email": data["email"],
+                    "errors": ["Could not be saved"],
+                }
+            )
+            continue
+        if outcome == "created":
+            created += 1
+        else:
+            updated += 1
+
+    job.status = "completed"
+    job.total_rows = len(rows)
+    job.created_count = created
+    job.updated_count = updated
+    job.failed_count = failed
+    job.row_errors = row_errors
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 def creates_manager_cycle(db: Session, employee_id: str, candidate_manager_id: str) -> bool:

@@ -31,6 +31,26 @@ interface ListResponse {
   page_size: number;
 }
 
+type ImportJobStatus = "queued" | "processing" | "completed" | "failed";
+
+interface ImportRowError {
+  row_number: number;
+  email: string | null;
+  errors: string[];
+}
+
+interface ImportJob {
+  id: string;
+  status: ImportJobStatus;
+  total_rows: number | null;
+  created_count: number;
+  updated_count: number;
+  failed_count: number;
+  row_errors: ImportRowError[];
+  created_at: string;
+  updated_at: string;
+}
+
 interface EmployeeFormValues {
   name: string;
   email: string;
@@ -251,6 +271,136 @@ function EmployeeForm({
   );
 }
 
+function ImportPanel({ onImported }: { onImported: () => void }) {
+  const [file, setFile] = React.useState<File | null>(null);
+  const [job, setJob] = React.useState<ImportJob | null>(null);
+  const [uploading, setUploading] = React.useState(false);
+  const [checking, setChecking] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
+
+  const handleUpload = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    if (!file) {
+      setFormError("Choose a CSV file to upload.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file, file.name);
+      const created = await apiFetch<ImportJob>("/admin/imports", {
+        method: "POST",
+        body,
+      });
+      setJob(created);
+      if (created.status === "completed") onImported();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "We could not upload that file.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleCheckStatus = async () => {
+    if (!job) return;
+    setChecking(true);
+    setFormError(null);
+    try {
+      const updated = await apiFetch<ImportJob>(`/admin/imports/${job.id}`);
+      setJob(updated);
+      if (updated.status === "completed") onImported();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "We could not check the import status.");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div
+      className="mt-6 max-w-lg rounded-[var(--brand-radius)] border p-5"
+      style={{
+        borderColor: "rgba(233,237,233,0.12)",
+        backgroundColor: "rgba(233,237,233,0.04)",
+      }}
+    >
+      <h2 className="text-lg" style={{ fontFamily: brand.fontHeading }}>
+        Bulk import employees
+      </h2>
+      <p className="mt-1 text-sm" style={{ color: brand.neutralColor }}>
+        Upload a CSV to create new employees and update existing ones.
+      </p>
+      <form
+        onSubmit={handleUpload}
+        aria-label="Import employees from CSV"
+        className="mt-4 flex flex-col gap-3"
+      >
+        <div>
+          <Label htmlFor="import-file">CSV file</Label>
+          <Input
+            id="import-file"
+            type="file"
+            accept=".csv,text/csv"
+            className="mt-1"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </div>
+        {formError ? (
+          <p role="alert" className="text-sm" style={{ color: "#cc8a76" }}>
+            {formError}
+          </p>
+        ) : null}
+        <div>
+          <Button type="submit" disabled={uploading}>
+            {uploading ? "Uploading…" : "Upload CSV"}
+          </Button>
+        </div>
+      </form>
+
+      {job ? (
+        <div role="status" aria-live="polite" className="mt-4 text-sm">
+          {job.status === "queued" || job.status === "processing" ? (
+            <div className="flex flex-col items-start gap-2">
+              <p>Import queued. Check status for the latest summary.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleCheckStatus}
+                disabled={checking}
+              >
+                {checking ? "Checking…" : "Check import status"}
+              </Button>
+            </div>
+          ) : job.status === "completed" ? (
+            <div>
+              <p>
+                {job.created_count} created, {job.updated_count} updated, {job.failed_count} failed.
+              </p>
+              {job.row_errors.length > 0 ? (
+                <div className="mt-3">
+                  <h3 className="text-sm font-medium">Rows that need fixing</h3>
+                  <ul className="mt-2 list-disc pl-5">
+                    {job.row_errors.map((rowError) => (
+                      <li key={rowError.row_number}>
+                        Row {rowError.row_number}
+                        {rowError.email ? ` (${rowError.email})` : ""}: {rowError.errors.join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <p role="alert">Import failed. {job.failed_count} rows could not be processed.</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function Screen() {
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
@@ -349,6 +499,8 @@ export default function Screen() {
             New employee
           </Button>
         </header>
+
+        <ImportPanel onImported={() => setRefreshKey((k) => k + 1)} />
 
         <div className="mt-6 max-w-sm">
           <Label htmlFor="employee-search">Search</Label>

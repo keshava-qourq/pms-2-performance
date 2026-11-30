@@ -94,6 +94,35 @@ class EmployeeListResponse(BaseModel):
     page_size: int
 
 
+CsvImportJobStatus = Literal["queued", "processing", "completed", "failed"]
+
+
+class CsvImportRowError(BaseModel):
+    """Why one row of an uploaded CSV was rejected (AC-013, NFR-009)."""
+
+    row_number: int
+    email: str | None = None
+    errors: list[str]
+
+
+class CsvImportJobOut(BaseModel):
+    """A bulk import job's progress and outcome (AC-012, AC-013, AC-014,
+    NFR-006): queued for background processing, then polled by job id for a
+    summary of rows created, rows updated and rows rejected, each with why."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: CsvImportJobStatus
+    total_rows: int | None = None
+    created_count: int = 0
+    updated_count: int = 0
+    failed_count: int = 0
+    row_errors: list[CsvImportRowError] = []
+    created_at: datetime
+    updated_at: datetime
+
+
 class StubResponse(BaseModel):
     """What a generated route returns until someone implements it.
 
