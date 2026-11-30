@@ -5,99 +5,172 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
+### REQ-TECH-STACK · approved · source: requirements:technology-stack
+
+Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL database, React frontend. Substitutions are not permitted.
+
+- Backend: FastAPI 0.115 -- clean fit for business logic over structured data (cycle phases, approval flows, RBAC, HRIS sync, CSV import, scheduled notifications); Python base eases reporting/aggregation and CSV/PDF generation; request validation helps enforce data minimisation and strict input handling for the GDPR-level standard.
+- Cloud: AWS -- gives data-residency control (e.g. EU) plus managed PostgreSQL (RDS), file storage (S3) and networking to lock down an internal tool; broad support keeps hosting/handover easy.
+- Database: PostgreSQL 16 -- highly relational data (employees, hierarchy, goals, review cycles, assessments, feedback, ratings) needs enforced relationships/transactions; handles hierarchy and rating-distribution queries; row-level controls and auditability support GDPR access/erasure; comfortable at a few thousand employees without tuning.
+- Frontend: React 19 -- form-heavy, interactive app (goal trees, configurable review forms/rating scales, 360 rater selection, three role-specific dashboards); renders dynamic, admin-configurable forms; widely known, easing staffing/maintenance.
+
+### REQ-SERVICES · approved · source: requirements:services
+
+Three runtime services approved: Amazon S3 for file storage, Redis as a background job queue, and Redis as a cache, each required for GDPR residency and responsive, non-blocking processing.
+
+- File storage: Amazon S3 (saas; env AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET) -- durable, cheap storage for uploaded CSV imports and generated CSV/PDF exports, kept in the chosen GDPR region, separate from the database.
+- Queue: Redis as a queue (container redis:7-alpine) -- runs bulk CSV import/update, HRIS sync, scheduled deadline reminders and bulk notification email sending as background jobs rather than blocking requests.
+- Cache: Redis (container redis:7-alpine) -- caches expensive org-wide completion/rating-distribution dashboard results and user sessions to keep HR reporting responsive at a few thousand employees.
+API keys needed: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET.
+
+**Related:** NFR-004, NFR-005, NFR-006
+
 ### REQ-SCOPE · approved · source: requirements:scope
 
-Lightweight MVP, requirements v1, with a product-owner-approved tech stack and runtime services; several previously discussed capabilities are explicitly deferred.
+Delivery scope is 'lightweight', requirements version 1. In scope: OKR-style goal tracking, personal dashboard, continuous feedback, employee profile records. Explicitly out of scope: native mobile apps, email, SSO, HRIS.
 
-- Approved stack: Backend FastAPI 0.115, Cloud AWS, Database PostgreSQL 16, Frontend React 19 (each with documented rationale).
-- Approved runtime services: Amazon S3 (SaaS file storage) for CSV uploads and generated exports; Redis (container redis:7-alpine) used both as a background job queue and as a cache.
-- Required env vars/API keys: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET.
-- Explicitly out of scope: native mobile apps (iOS/Android); email delivery (SendGrid removed from stack); SSO (WorkOS removed); HRIS integration (BambooHR removed).
-- In-scope capabilities per product owner: OKR-style goal setting/tracking, personal dashboard, continuous feedback, employee profile records.
+In scope capabilities: Goal and objective setting and tracking (OKR-style); Personal dashboard of own goals and progress; Writing and viewing continuous feedback; Employee profile records.
+Out of scope -- do not design or build: Native mobile apps (iOS/Android); Email (SendGrid suggestion removed from stack); SSO (WorkOS suggestion removed from stack); HRIS (BambooHR suggestion removed from stack).
 
-**Related:** EPIC-001, EPIC-002, EPIC-003, EPIC-004, EPIC-005, EPIC-006, EPIC-007
+**Related:** NFR-007, NFR-008
 
-### EPIC-001 · approved · source: requirements:EPIC-001
+### REQ-FEAT-SIGNIN · approved · source: requirements:sign-in-access
 
-Email/password sign-in and role-based access control across Employee, Manager and HR Admin roles; SSO explicitly deferred to a later version.
+Registered users sign in with email and password and land on a role-appropriate page; the system enforces role-based access across Employee, Manager and HR Admin roles.
 
-- US-001 (critical): registered user signs in with email+password and lands on role-appropriate page (AC-001); incorrect credentials denied with a single non-revealing error (AC-002, NFR-001); only email/password auth delivered, SSO (SAML/OAuth) deferred (AC-003).
-- US-002 (critical): Employees denied HR Admin functions such as directory management (AC-004); Managers see their own data plus direct reports' only, not unrelated employees (AC-005); HR Admins manage employee profiles and reporting hierarchy (AC-006).
+- Sign in with email and password: registered users log in with email address and password and are taken to the landing page matching their role; incorrect credentials are refused.
+- Role-based access enforcement: system governs what each user can see and do by role -- Managers see their own data and direct reports' data, HR Admins manage profiles and the reporting hierarchy, Employees cannot reach administrative functions.
 
-**Related:** US-001, US-002, NFR-001, NFR-002
+**Related:** NFR-001, NFR-002
 
-### EPIC-002 · approved · source: requirements:EPIC-002
+### REQ-FEAT-DIRECTORY · approved · source: requirements:employee-directory
 
-HR Admins maintain employee profiles and reporting hierarchy in-app and via CSV bulk import; HRIS sync is explicitly deferred.
+HR Admins create/edit employee profiles, maintain the reporting hierarchy, and bulk import/update employees via CSV; employees can view their own profile.
 
-- US-003 (high): HR Admin creates/edits profiles with required fields (name, email, role) (AC-007, AC-008); only performance-management-relevant fields collected per data minimisation (AC-009, NFR-003).
-- US-004 (high): HR Admin assigns/changes an employee's manager; hierarchy updates for both the previous and new manager (AC-010, AC-011).
-- US-005 (medium): HR Admin bulk CSV import creates/updates employees and hierarchy relationships with a processed-records summary (AC-012); invalid/missing-field rows are rejected with per-row reasons and valid rows are unaffected (AC-013, NFR-009); only CSV import plus in-app management delivered in this MVP, HRIS sync deferred (AC-014).
-- US-006 (medium): Employee views own profile including assigned manager (AC-015).
+- Create and edit employee profiles: HR Admins create new profiles with required fields (name, email, role) and edit existing ones; saved changes reflect wherever the profile is shown.
+- Maintain reporting hierarchy: HR Admins assign each employee a manager; changing a manager assignment updates the direct reports of both the previous and new manager.
+- Bulk import employees via CSV: HR Admins upload a CSV to create/update employees and reporting relationships; system shows a processed summary, rejects invalid/incomplete rows, and reports which rows failed and why without corrupting valid records.
+- View own employee profile: an employee opens their own profile to confirm details and assigned manager.
 
-**Related:** US-003, US-004, US-005, US-006, NFR-003, NFR-006, NFR-009
+**Related:** NFR-003, NFR-009
 
-### EPIC-003 · approved · source: requirements:EPIC-003
+### REQ-FEAT-GOALS · approved · source: requirements:goals-objectives
 
-Employees create and track OKR-style goals with key results; managers review and approve their direct reports' goals.
+Employees create OKR-style objectives with key results, track and update progress, and managers review and approve their direct reports' goals.
 
-- US-007 (critical): Employee creates an objective with title, description and one or more key results (AC-016); missing title or key result blocks save with a field-level message (AC-017).
-- US-008 (high): Employee updates a key result's progress value/status, goal overall progress recalculates and saves (AC-018); marking a goal complete/closed updates its status and reflects on the dashboard (AC-019).
-- US-009 (high): Manager views a direct report's objectives, key results and progress (AC-020); approves or requests changes on a submitted goal, with the outcome visible to the employee (AC-021); access denied when attempting to view a non-direct-report's goals (AC-022).
+- Create goals and objectives: employees create objectives with title, description, and one or more measurable key results; saving is prevented if title or any key result is missing.
+- Track and update goal progress: employees update a key result's progress value or status, overall goal progress recalculates and saves; marking a goal complete/closed changes its status.
+- Manager review and approval of goals: managers view direct reports' objectives, key results and current progress, and approve or request changes on goals submitted for approval; outcome is visible to the employee; access to non-reports' goals is denied.
 
-**Related:** US-007, US-008, US-009
+**Related:** NFR-002
 
-### EPIC-004 · approved · source: requirements:EPIC-004
+### REQ-FEAT-DASHBOARD · approved · source: requirements:my-dashboard
 
-Personal dashboard summarising each user's own goals and progress; org-wide/aggregate reporting is explicitly out of scope for this MVP.
+Each user sees a personal dashboard summarising their active goals, progress and status, with an empty state when no goals exist yet.
 
-- US-010 (high): Dashboard shows active goals with progress/status (AC-023); empty state prompts goal creation when the user has none (AC-024); dashboard reflects a goal's updated progress on return (AC-025). Intended to be served from cache for responsiveness (NFR-005).
+Personal goals and progress dashboard: dashboard updates as goals change; when there are no goals yet, an empty state prompts the user to create one.
 
-**Related:** US-010, NFR-005
+**Related:** NFR-005
 
-### EPIC-005 · approved · source: requirements:EPIC-005
+### REQ-FEAT-FEEDBACK · approved · source: requirements:continuous-feedback
 
-Continuous feedback: any logged-in user can write feedback for a colleague, request feedback, and view feedback given and received.
+Any logged-in user can write feedback for a colleague at any time, request feedback from a colleague, and view feedback they have given and received.
 
-- US-011 (high): User selects a colleague and submits feedback text, saved and associated with that colleague (AC-026); empty content is blocked with a prompt (AC-027).
-- US-012 (medium): User requests feedback from a colleague; the request is recorded and visible/respondable by the colleague (AC-028); requester can view the submitted response (AC-029).
-- US-013 (high): Employee views feedback received (AC-030) and feedback they have given (AC-031); viewing feedback addressed to another employee without entitlement is denied (AC-032, NFR-002).
+- Write feedback for a colleague: user selects a colleague and writes feedback text, saved and associated with that colleague; empty feedback submission is prevented.
+- Request feedback: user requests feedback from a chosen colleague; recorded so the colleague can see and respond; requester can then view the response.
+- View feedback given and received: employee views feedback addressed to them and feedback they have written for others; attempts to view feedback addressed to others not entitled are denied.
 
-**Related:** US-011, US-012, US-013, NFR-002
+**Related:** NFR-002
 
-### EPIC-006 · approved · source: requirements:EPIC-006
+### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:notifications
 
-In-app notifications for feedback requests and goal updates; email notification delivery is explicitly deferred.
+Logged-in users receive in-app notifications for relevant events such as feedback requests and goal updates; viewing a notification marks it read.
 
-- US-014 (medium): Logged-in user sees an in-app notification when a colleague sends a feedback request (AC-033); opening/viewing a notification marks it read (AC-034); only in-app notifications are delivered in this MVP, email delivery deferred (AC-035). Notification fan-out intended to run as a background job (NFR-006).
+Receive in-app notifications: logged-in users receive in-app notifications for relevant events such as feedback requests and goal updates. Viewing a notification marks it as read.
 
-**Related:** US-014, NFR-006
+**Related:** NFR-006
 
-### EPIC-007 · approved · source: requirements:EPIC-007
+### REQ-FEAT-DATAPROTECTION · approved · source: requirements:data-protection
 
-GDPR-level data protection: employees can access/export their own data, HR Admins action erasure requests, and data minimisation/consent are enforced.
+Employees can access/export their own personal data; HR Admins can action erasure requests; data minimisation and consent recording apply at creation/import.
 
-- US-015 (high): Employee requests a copy of their personal data; system provides profile, goals and feedback data in an exportable format (AC-036).
-- US-016 (high): HR Admin actions an approved erasure request; personal data removed or anonymised per the organisation's retention policy (AC-037); after erasure the employee's personal data is no longer accessible in the application (AC-038).
-- US-017 (medium): Only fields necessary for performance management are stored on record creation or import (AC-039, NFR-003); consent status is recorded and retrievable where required for a given processing purpose (AC-040).
+- Access and export own personal data: employee requests a copy of their personal data and receives profile, goals and feedback data in an exportable format.
+- Handle data erasure requests: HR Admins action an approved employee data erasure request, removing or anonymising personal data per retention policy; after erasure that employee's personal data is no longer accessible in the application.
+- Record consent and minimise data: when records are created or imported, only fields necessary for performance management are stored; where consent is required for a processing purpose, consent status is recorded and retrievable.
 
-**Related:** US-015, US-016, US-017, NFR-003, NFR-004
+**Related:** NFR-003, NFR-004
 
-### REQ-NFR · approved · source: requirements:non-functional
+### NFR-001 · approved · source: requirements:NFR-001
 
-Nine non-functional requirements span security, privacy, compliance, performance, scalability, compatibility and maintainability.
+[security] Sign-in failures must deny access with a single error that does not reveal whether the email or password was wrong.
 
-- NFR-001 [security] Non-revealing sign-in errors — applies to US-001.
-- NFR-002 [security] Role-based access control across the tool — applies to US-002, US-009, US-013.
-- NFR-003 [privacy] Data minimisation for employee records — applies to US-003, US-017.
-- NFR-004 [compliance] GDPR-level data protection and EU residency, incl. access/export/erasure/consent — applies to US-015, US-016, US-017.
-- NFR-005 [performance] Responsive dashboards/reports with caching of expensive aggregates — applies to US-010.
-- NFR-006 [performance] Background processing for batch work (CSV import, reminders, notifications) — applies to US-005, US-014.
-- NFR-007 [scalability] Supports up to a few thousand employees in one organisation — applies to whole system.
-- NFR-008 [compatibility] Responsive web app on desktop and mobile browsers, no native apps — applies to whole system.
-- NFR-009 [maintainability] CSV import protects valid records on partial failure — applies to US-005.
+When a sign-in attempt fails, the system denies access and shows a single error that does not reveal whether the email or the password was wrong.
 
-**Related:** US-001, US-002, US-003, US-005, US-009, US-010, US-013, US-014, US-015, US-016, US-017
+**Related:** REQ-FEAT-SIGNIN
+
+### NFR-002 · approved · source: requirements:NFR-002
+
+[security] Role-based access control confines data/actions to what a user's role permits across the whole tool.
+
+Access to data and actions is confined to what a user's role permits: managers can see only their own data and that of their direct reports, employees cannot reach HR Admin functions, and feedback is visible only to the people entitled to see it, with other attempts denied.
+
+**Related:** REQ-FEAT-SIGNIN, REQ-FEAT-GOALS, REQ-FEAT-FEEDBACK, REQ-FEAT-DIRECTORY
+
+### NFR-003 · approved · source: requirements:NFR-003
+
+[privacy] Only fields relevant to performance management are collected and stored for employee records, whether created in-app or imported via CSV.
+
+When an employee record is created in the app or imported from CSV, only fields relevant to performance management are collected and stored.
+
+**Related:** REQ-FEAT-DIRECTORY, REQ-FEAT-DATAPROTECTION
+
+### NFR-004 · approved · source: requirements:NFR-004
+
+[compliance] System designed to GDPR-level standards for sensitive, multi-region performance data, with EU data residency and access/export/erasure/consent support.
+
+The system is designed to GDPR-level standards for sensitive, multi-region performance data, keeping personal data in a chosen region (for example the EU) and supporting access, export, erasure and consent handling. Erasure removes or anonymises personal data in line with the organisation's retention policy.
+
+**Related:** REQ-FEAT-DATAPROTECTION, REQ-SERVICES
+
+### NFR-005 · approved · source: requirements:NFR-005
+
+[performance] Dashboards and reports stay responsive for a few thousand employees by caching expensive org-wide aggregates rather than recomputing them.
+
+Dashboards and summary views remain responsive for an organisation of a few thousand employees, with expensive org-wide completion and rating-distribution results cached rather than recomputed on every view.
+
+**Related:** REQ-FEAT-DASHBOARD, REQ-SERVICES
+
+### NFR-006 · approved · source: requirements:NFR-006
+
+[performance] Bulk CSV import/update, scheduled reminders and bulk notification sending run as background jobs, not inline with user requests.
+
+Bulk CSV import and update, scheduled reminders and sending many notifications run as background jobs so they do not block a user's request.
+
+**Related:** REQ-FEAT-DIRECTORY, REQ-FEAT-NOTIFICATIONS, REQ-SERVICES
+
+### NFR-007 · approved · source: requirements:NFR-007
+
+[scalability] System supports a single organisation of up to a few thousand employees with their hierarchy, goals and feedback.
+
+The system supports a single organisation of up to a few thousand employees along with their reporting hierarchy, goals and feedback. Target: up to a few thousand employees in one organization.
+
+**Related:** REQ-SCOPE
+
+### NFR-008 · approved · source: requirements:NFR-008
+
+[compatibility] Delivered as a responsive web app for desktop and mobile browsers; no native mobile apps in this version.
+
+The application is delivered as a responsive web app usable on desktop and mobile browsers; native mobile apps are not provided in this version.
+
+**Related:** REQ-SCOPE
+
+### NFR-009 · approved · source: requirements:NFR-009
+
+[maintainability] CSV import rejects only failing rows and reports reasons, without corrupting valid records.
+
+A CSV import that contains invalid or missing required fields rejects only the failing rows and reports which rows failed and why, without partially corrupting valid records.
+
+**Related:** REQ-FEAT-DIRECTORY
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->

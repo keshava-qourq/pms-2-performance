@@ -5,60 +5,138 @@
 <!-- sdlc:auto:start narrative -->
 ## Overview
 
-### ARCH-001 · approved · source: architecture:overview
+### ARCH-SUMMARY · approved · source: architecture:summary
 
-Approved v1 architecture: React 19 SPA, FastAPI 0.115 REST API, PostgreSQL 16, Redis (cache+queue), an arq background worker, and S3, hosted on AWS in the EU region for GDPR residency.
+Lightweight performance management system for a single multi-region org (up to a few thousand employees), built on React 19, FastAPI 0.115, PostgreSQL 16 and AWS, with Redis-backed background processing and S3 object storage.
 
-Components: web (React 19 SPA — sign-in, dynamic goal/feedback forms, dashboards, directory, CSV upload, notifications, GDPR export requests); api (FastAPI 0.115 — auth, RBAC, profiles/hierarchy, goals/approval, feedback, notifications, dashboards, GDPR access/export/erasure/consent; validates/minimises input, writes audit logs, enqueues jobs); worker (FastAPI/arq — CSV import with per-row validation, reminders, notification fan-out, GDPR export/erasure processing); db (PostgreSQL 16 — employees, hierarchy, goals, key results, feedback, consents, audit logs; encrypted at rest, EU-hosted); redis (Redis 7 — dashboard/session cache + job queue); s3 (S3 — CSV uploads and generated exports, EU region, server-side encryption).
-Entities: employees, goals, key_results, feedback, feedback_requests, notifications, consents, csv_import_jobs, audit_logs.
-Endpoints: POST /auth/login; GET /me; POST /admin/employees; PATCH /admin/employees/{id}; POST /admin/imports; GET /admin/imports/{job_id}; POST /goals; PATCH /goals/{id}/key-results/{kr_id}; POST /goals/{id}/submit; GET /employees/{id}/goals; POST /goals/{id}/review; GET /dashboard; POST /feedback; POST /feedback/requests; GET /feedback; GET /notifications; POST /notifications/{id}/read; POST /me/data-export; POST /admin/employees/{id}/erase; POST /me/consent.
-Deployment nodes: web static hosting (S3+CloudFront); API service (ECS Fargate, uvicorn); Worker service (ECS Fargate, arq); Database (RDS PostgreSQL 16); Cache & queue (Redis 7 container); Object storage (S3 bucket, EU region, SSE enabled).
+Backend exposes REST APIs for email/password auth with JWT, RBAC across Employee/Manager/HR Admin, employee profiles and reporting hierarchy, CSV bulk import, OKR-style goals with key results and manager approval, continuous feedback and feedback requests, personal dashboards, in-app notifications, and GDPR-level data access/export/erasure/consent. A Redis-backed arq worker runs background work (CSV import, scheduled reminders, notification fan-out); Redis also caches dashboard aggregates and sessions. S3 holds uploaded CSVs and generated exports in the chosen EU region, with encryption at rest/in transit and access audit logging to meet GDPR-level standards.
 
-**Related:** EPIC-001, EPIC-002, EPIC-003, EPIC-004, EPIC-005, EPIC-006, EPIC-007
+**Related:** REQ-TECH-STACK, REQ-SERVICES, REQ-SCOPE
 
-### ARCH-002 · approved · source: architecture:critical_path:sign-in-rbac
+### ARCH-COMP-WEB · approved · source: architecture:component:web
 
-Sign-in and RBAC enforcement critical path: JWT-based auth followed by per-request role and manager-report authorisation.
+Web SPA (React 19): responsive, role-aware UI for sign-in, dynamic goal/feedback forms, personal dashboards with charts, employee directory, CSV upload, notifications and GDPR data export requests.
 
-User signs in via POST /auth/login with email/password and receives a JWT; every subsequent request is authorised against the user's role (employees table) and the manager-report relationship (manager_id). A failed sign-in returns a single non-revealing error, satisfying NFR-001.
+Component 'web' -- Responsive, role-aware UI for sign-in, dynamic goal/feedback forms, personal dashboards with charts, employee directory, CSV upload, notifications and GDPR data export requests.
 
-**Related:** EPIC-001, US-001, US-002, NFR-001, NFR-002
+**Related:** REQ-FEAT-SIGNIN, REQ-FEAT-GOALS, REQ-FEAT-DASHBOARD, REQ-FEAT-DIRECTORY, REQ-FEAT-FEEDBACK, REQ-FEAT-NOTIFICATIONS, REQ-FEAT-DATAPROTECTION
 
-### ARCH-003 · approved · source: architecture:critical_path:csv-import
+### ARCH-COMP-API · approved · source: architecture:component:api
 
-CSV bulk import critical path: file goes to S3, a background job validates and applies rows, failures are isolated and reported.
+Backend API (FastAPI 0.115): REST API for auth, RBAC enforcement, profiles/hierarchy, goals/key results and approval, feedback, notifications, dashboards and GDPR access/export/erasure/consent; validates and minimises input, writes audit logs, enqueues background jobs.
 
-HR Admin uploads a CSV via POST /admin/imports; the file is stored in S3 (csv_import_jobs.s3_key) and the import is queued. A background worker job validates each row and creates/updates employees and reporting relationships; only failing rows are rejected, leaving valid rows intact (NFR-009). GET /admin/imports/{job_id} returns the processed/failed summary with reasons. This matches NFR-006's requirement that batch work run off the request path.
+Endpoints: POST /auth/login (JWT, generic error on failure); GET /me; POST /admin/employees; PATCH /admin/employees/{id}; POST /admin/imports; GET /admin/imports/{job_id}; POST /goals; PATCH /goals/{id}/key-results/{kr_id}; POST /goals/{id}/submit; GET /employees/{id}/goals; POST /goals/{id}/review; GET /dashboard (served from cache); POST /feedback; POST /feedback/requests; GET /feedback; GET /notifications; POST /notifications/{id}/read; POST /me/data-export; POST /admin/employees/{id}/erase; POST /me/consent.
 
-**Related:** EPIC-002, US-005, NFR-006, NFR-009
+**Related:** REQ-FEAT-SIGNIN, REQ-FEAT-DIRECTORY, REQ-FEAT-GOALS, REQ-FEAT-FEEDBACK, REQ-FEAT-NOTIFICATIONS, REQ-FEAT-DASHBOARD, REQ-FEAT-DATAPROTECTION, NFR-001, NFR-002, NFR-003, NFR-006
 
-### ARCH-004 · approved · source: architecture:critical_path:goal-approval
+### ARCH-COMP-WORKER · approved · source: architecture:component:worker
 
-Goal creation and manager approval critical path, from objective creation through progress tracking to manager review.
+Background Worker (FastAPI 0.115, Python arq worker): processes queued/scheduled jobs for CSV import, reminders/notification fan-out, and GDPR export/erasure processing.
 
-POST /goals creates an objective with one or more key results. PATCH /goals/{id}/key-results/{kr_id} updates a key result's progress/status and recalculates overall goal progress. POST /goals/{id}/submit submits the goal for approval. GET /employees/{id}/goals lets a manager view a direct report's goals (denied for non-reports). POST /goals/{id}/review lets the manager approve or request changes; the employee sees the outcome plus a notification.
+Processes queued and scheduled jobs: CSV bulk import/update with per-row validation, deadline/feedback-request reminders and in-app notification fan-out, and GDPR export/erasure processing.
 
-**Related:** EPIC-003, US-007, US-008, US-009
+**Related:** REQ-FEAT-DIRECTORY, REQ-FEAT-NOTIFICATIONS, REQ-FEAT-DATAPROTECTION, NFR-006
 
-### ARCH-005 · approved · source: architecture:critical_path:gdpr
+### ARCH-COMP-DB · approved · source: architecture:component:db
 
-GDPR data export and erasure critical path, with all access/erasure actions audit-logged and data held in the EU region.
+Relational Database (PostgreSQL 16): stores employees, hierarchy, goals, key results, feedback, feedback requests, notifications, consents and audit logs with referential integrity and transactional correctness; encrypted at rest, hosted in EU region.
 
-POST /me/data-export lets an employee request an export of their profile, goals and feedback data; the worker processes GDPR export/erasure jobs. POST /admin/employees/{id}/erase lets an HR Admin action an approved erasure, removing or anonymising personal data per retention policy. POST /me/consent records/updates consent status per processing purpose. All access and erasure actions are written to audit_logs. Data sits in RDS (PostgreSQL 16) and S3, both EU-region, encrypted at rest and in transit.
+Entities: employees (id, name, email, password_hash, role, manager_id, status, is_anonymised, created_at, updated_at); goals (id, employee_id, title, description, status, progress, approval_status, created_at); key_results (id, goal_id, title, target_value, current_value, status); feedback (id, author_id, recipient_id, request_id, content, created_at); feedback_requests (id, requester_id, target_id, status, created_at); notifications (id, user_id, type, message, is_read, created_at); consents (id, employee_id, purpose, status, recorded_at); csv_import_jobs (id, uploaded_by, s3_key, status, summary, created_at); audit_logs (id, actor_id, action, entity, entity_id, details, created_at).
 
-**Related:** EPIC-007, US-015, US-016, US-017, NFR-003, NFR-004
+**Related:** NFR-004, NFR-007
 
-### ARCH-006 · approved · source: architecture:technology_decisions
+### ARCH-COMP-REDIS · approved · source: architecture:component:redis
 
-Architecture's chosen stack matches the product-owner-approved stack from requirements exactly, with documented rejected alternatives.
+Cache & Job Queue (Redis 7): caches org-wide/dashboard aggregate results and user sessions, and backs the background job queue for batch and scheduled work.
 
-- Frontend: React 19 (alternatives considered: Vue, Angular) — renders the form-heavy, role-aware SPA (goal/key-result forms, feedback forms, three role dashboards, CSV upload).
-- Backend: FastAPI 0.115 (alternatives: Django REST Framework, Flask) — hosts RBAC, goal approval flow, CSV import and GDPR export/erasure logic; Pydantic validation enforces data minimisation and strict input handling.
-- Database: PostgreSQL 16 (alternatives: MySQL, SQL Server) — enforces the relational model (employees, hierarchy, goals, key results, feedback) transactionally and supports row-level controls/auditability for GDPR.
-- Cloud: AWS (alternatives: Azure, GCP) — keeps data in a chosen EU region with managed RDS, S3 and VPC networking for an internal tool.
-No discrepancies found between the requirements-approved stack/services and the architecture's chosen components.
+Caches org-wide/dashboard aggregate results and user sessions, and backs the background job queue for batch and scheduled work. Deployed as redis:7-alpine container.
 
-**Related:** REQ-SCOPE
+**Related:** NFR-005, NFR-006
+
+### ARCH-COMP-S3 · approved · source: architecture:component:s3
+
+Object Storage (Amazon S3): durably stores uploaded CSV import files and generated CSV data exports in the chosen GDPR region, separate from the database, with server-side encryption.
+
+Durably stores uploaded CSV import files and generated CSV data exports in the chosen GDPR (EU) region, separate from the database, with server-side encryption.
+
+**Related:** REQ-SERVICES, NFR-004
+
+### ARCH-CP-SIGNIN · approved · source: architecture:critical-path:sign-in-rbac
+
+Sign-in and RBAC enforcement: user signs in, receives a JWT, and every subsequent request is authorised against role and manager-report relationship.
+
+User signs in with email and password, receives a JWT, and every subsequent request is authorised against the user's role and the manager-report relationship. Failed sign-in returns a single non-revealing error.
+
+**Related:** REQ-FEAT-SIGNIN, NFR-001, NFR-002
+
+### ARCH-CP-CSV · approved · source: architecture:critical-path:csv-import
+
+CSV bulk import of employees: HR Admin uploads to S3, a background job validates and applies rows, reporting a processed summary without corrupting valid records.
+
+HR Admin uploads a CSV to S3, a background job validates each row, creates/updates employees and reporting relationships, rejects only failing rows and records a processed summary without corrupting valid records.
+
+**Related:** REQ-FEAT-DIRECTORY, NFR-006, NFR-009
+
+### ARCH-CP-GOALAPPROVAL · approved · source: architecture:critical-path:goal-approval
+
+Goal creation and manager approval: employee creates an objective with key results, updates progress, submits for approval; manager approves/requests changes and employee is notified.
+
+Employee creates an objective with key results, updates progress which recalculates overall goal progress, submits for approval; the manager (only for direct reports) approves or requests changes and the employee sees the outcome plus a notification.
+
+**Related:** REQ-FEAT-GOALS
+
+### ARCH-CP-GDPR · approved · source: architecture:critical-path:gdpr
+
+GDPR data export and erasure: employee requests export of profile/goals/feedback; HR Admin actions approved erasure; all access/erasure actions audit-logged.
+
+An employee requests an export of their profile, goals and feedback; an HR Admin actions an approved erasure which removes or anonymises personal data per retention policy. All access and erasure actions are audit-logged.
+
+**Related:** REQ-FEAT-DATAPROTECTION, NFR-004
+
+### ARCH-TECH-FRONTEND · approved · source: architecture:technology-decision:frontend
+
+React 19 chosen over Vue and Angular to render the form-heavy, role-aware interface as a responsive SPA.
+
+Renders the form-heavy, role-aware interface here -- dynamic goal/key-result forms, feedback forms, three role dashboards with charts and CSV upload -- as a responsive SPA usable on desktop and mobile browsers. Alternatives considered: Vue, Angular.
+
+**Related:** REQ-TECH-STACK
+
+### ARCH-TECH-BACKEND · approved · source: architecture:technology-decision:backend
+
+FastAPI 0.115 chosen over Django REST Framework and Flask to host business logic with Pydantic-enforced validation.
+
+Hosts the business logic over structured data -- RBAC, goal approval flow, CSV import, GDPR export/erasure -- with Pydantic request validation enforcing data minimisation and strict input handling. Alternatives considered: Django REST Framework, Flask.
+
+**Related:** REQ-TECH-STACK
+
+### ARCH-TECH-DATABASE · approved · source: architecture:technology-decision:database
+
+PostgreSQL 16 chosen over MySQL and SQL Server for relational integrity, aggregation queries and GDPR auditability.
+
+Enforces the highly relational model (employees, hierarchy, goals, key results, feedback) transactionally, runs dashboard aggregation queries, and supports row-level controls and auditability for GDPR access/erasure. Alternatives considered: MySQL, SQL Server.
+
+**Related:** REQ-TECH-STACK
+
+### ARCH-TECH-CLOUD · approved · source: architecture:technology-decision:cloud
+
+AWS chosen over Azure and GCP to keep data in a chosen EU region with managed RDS, S3 and VPC networking.
+
+Keeps all data in a chosen EU region with managed RDS PostgreSQL, S3 and VPC networking to lock down an internal tool and deliver the GDPR residency and deletion story. Alternatives considered: Azure, GCP.
+
+**Related:** REQ-TECH-STACK
+
+### ARCH-DEPLOY-TOPOLOGY · approved · source: architecture:deployment-nodes
+
+Planned deployment topology: static web hosting via S3+CloudFront, API and worker on ECS Fargate, RDS PostgreSQL, Redis, and an EU S3 bucket with SSE.
+
+- Web static hosting: S3 + CloudFront, React 19 build.
+- API service: ECS Fargate, FastAPI 0.115 (Python/uvicorn).
+- Worker service: ECS Fargate, FastAPI 0.115 (Python arq worker).
+- Database: RDS PostgreSQL 16.
+- Cache & queue: Redis, redis:7-alpine container.
+- Object storage: Amazon S3 bucket (EU region, SSE enabled).
+
+**Related:** ARCH-COMP-WEB, ARCH-COMP-API, ARCH-COMP-WORKER, ARCH-COMP-DB, ARCH-COMP-REDIS, ARCH-COMP-S3
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start building-blocks -->

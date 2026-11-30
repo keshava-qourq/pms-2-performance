@@ -7,83 +7,84 @@ _Up to date._
 <!-- sdlc:auto:end status -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `5281d29` · model `claude-sonnet-5`
+Generated from commit `2b09999` · model `claude-sonnet-5`
 <!-- sdlc:auto:end source -->
 
 <!-- sdlc:auto:start overview -->
-PMS 2 performance is a generated two-app monorepo for a performance management system: a `frontend/` Vite + React 19 single-page app containing the fully approved, reviewed UI (currently running on seeded sample data, not live API calls), and a `backend/` FastAPI 0.115 service that is still an early scaffold -- it exposes only a `/health` endpoint plus the plumbing (SQLAlchemy models/Base, Pydantic stub schemas, CORS) needed to add real routes. The backend defaults to a local SQLite file so it runs without any database server, while the approved architecture targets PostgreSQL 16, Redis, and AWS for deployment; `docker-compose.yml` provides local Postgres and Redis containers for when that wiring is added.
+PMS 2 performance is a generated performance-management system consisting of two separate apps in one repo: a Vite + React 19 single-page frontend built from an approved design (currently running on seeded sample data), and a FastAPI backend that implements a handful of real endpoints (login, employee directory, goal creation, feedback, consent, erasure) while the rest of its approved API surface is scaffolded as typed stub responses. The backend uses SQLAlchemy models with Alembic migrations and defaults to a local SQLite file so it runs without any database server; Postgres and Redis are available via docker-compose for a closer-to-production setup.
 <!-- sdlc:auto:end overview -->
 
 <!-- sdlc:auto:start prerequisites -->
-- Node.js (for npm/Vite, frontend)
+- Node.js (for Vite 6 / React 19 / TypeScript 5.6 tooling in frontend/package.json)
 - npm
-- Python 3.12
+- Python 3.12 (as used in backend/Dockerfile)
 - pip
-- Docker and Docker Compose (optional, for local Postgres/Redis via docker-compose.yml)
+- Docker and Docker Compose (optional, for Postgres/Redis via docker-compose.yml)
 <!-- sdlc:auto:end prerequisites -->
 
 <!-- sdlc:auto:start setup -->
 1. Clone the repository
-2. cd backend
-3. pip install -r requirements.txt
-4. uvicorn app.main:app --reload   # starts the API on http://localhost:8000
-5. cd ../frontend
-6. npm install
-7. npm run dev   # starts the SPA, default http://localhost:5173
-8. (optional) from the repo root: docker-compose up -d   # starts Postgres on 5432 and Redis containers
+2. Copy .env.example to .env and fill in any values it defines
+3. cd backend && pip install -r requirements.txt
+4. cd frontend && npm install
+5. (Optional) docker compose up -d to start Postgres and Redis containers defined in docker-compose.yml, then set DATABASE_URL to point at the Postgres container instead of the SQLite default
+6. (Optional, for e2e tests) cd frontend && npm run test:e2e:install to fetch the Playwright Chromium browser
 <!-- sdlc:auto:end setup -->
 
 <!-- sdlc:auto:start run -->
 | Name | Command | Description |
 |---|---|---|
-| frontend dev | `npm run dev` | Runs the Vite dev server for the React SPA |
-| frontend build | `npm run build` | Bundles the app with Vite (does not typecheck) |
-| frontend preview | `npm run preview` | Serves the production build locally |
-| backend dev | `uvicorn app.main:app --reload` | Runs the FastAPI service with auto-reload (from backend/) |
-| docker services | `docker-compose up` | Starts the Postgres and Redis containers defined in docker-compose.yml |
+| backend dev | `cd backend && uvicorn app.main:app --reload` | Runs the FastAPI service locally with auto-reload; serves on port 8000 and uses the local SQLite DB (app.db) unless DATABASE_URL is set. |
+| frontend dev | `cd frontend && npm run dev` | Starts the Vite dev server for the React SPA (default http://localhost:5173). |
+| frontend build | `cd frontend && npm run build` | Bundles the frontend for deployment with vite build; does not typecheck. |
+| frontend preview | `cd frontend && npm run preview` | Serves the production build locally for verification. |
 <!-- sdlc:auto:end run -->
 
 <!-- sdlc:auto:start structure -->
 | Path | Purpose |
 |---|---|
-| `frontend/` | Vite + React 19 SPA containing the approved, generated screens, currently rendering seeded sample data |
-| `frontend/src/screens` | One module per approved screen (Dashboard, Goals, Feedback, MyProfile, Employees, Login) |
-| `frontend/src/lib` | Shared API client (api.ts), UI components/icons, brand tokens, navigation helpers |
-| `frontend/e2e` | Playwright acceptance tests |
-| `backend/` | FastAPI service scaffold (currently only a health check implemented) |
-| `backend/app` | Application code: main.py (entrypoint/CORS/startup), database.py (engine/session), models.py (SQLAlchemy Base, currently empty), schemas.py (Pydantic stub response), services.py, routers/ (empty, one router per future component) |
-| `backend/tests` | Pytest tests (currently just the health check) |
-| `.quorq/` | Platform handoff metadata, not application code |
+| `.devcontainer` | VS Code devcontainer configuration for a consistent development environment |
+| `.quorq` | Metadata from the Quorq AI SDLC platform (handoff/project-start state); not application code |
+| `backend` | FastAPI service: app code, Alembic migrations, scripts, Dockerfiles, and tests |
+| `backend/app` | Application source: routers, models, schemas, database/config, security, services, worker, and seed logic |
+| `backend/alembic` | Alembic migration environment and versioned schema migrations |
+| `backend/tests` | Unit and integration tests (pytest), split into tests/unit and tests/integration plus top-level test modules |
+| `backend/scripts` | Operational helper scripts (e.g. check_connections.py) |
+| `frontend` | Vite + React SPA: approved screens, shared UI/icon/brand libraries, and build tooling |
+| `frontend/src` | App source: screens/ (one module per approved screen), App.tsx (routing/shell), lib/ (api client, auth, ui, icons, brand) |
+| `frontend/e2e` | Playwright acceptance test specs run against the built app or a deployed URL |
 <!-- sdlc:auto:end structure -->
 
 <!-- sdlc:auto:start conventions -->
-- Backend routes are generated as typed stubs (StubResponse) so the service and its OpenAPI docs stay valid before handlers are implemented
-- One FastAPI router per architecture component that owns endpoints, mounted under backend/app/routers/
-- SQLAlchemy models all inherit from the shared Base declared in app/database.py; models.py is imported in main.py before create_all so tables register
-- Database connection is environment-driven via DATABASE_URL, defaulting to local SQLite so the service runs without external dependencies
-- CORS allowed origins are environment-driven via ALLOWED_ORIGINS (comma-separated), falling back to the Vite dev server origins
-- Frontend screens map one-to-one to routes declared in App.tsx, each screen living in its own file under src/screens
-- Frontend API access is centralized in src/lib/api.ts (apiFetch), using VITE_API_BASE_URL and VITE_API_SECRET_KEY as the bearer token, though screens don't yet call it
-- Frontend build intentionally does not typecheck; `npm run typecheck` (tsc --noEmit) is separate and should be run before relying on type safety
+- Backend: one router module per API component (auth, me, admin, employees, goals, feedback, dashboard, notifications) under app/routers/, registered in app/main.py
+- Unimplemented backend endpoints return a typed StubResponse (schemas.py) instead of raising, keeping the OpenAPI document complete for endpoints not yet built
+- Pydantic request schemas use model_config = ConfigDict(extra="forbid") to enforce minimal, approved data fields (e.g. EmployeeCreate/Update, GoalCreate, FeedbackCreate)
+- SQLAlchemy models (app/models.py) use UUID string primary keys and are the single source of truth migrated only via Alembic under backend/alembic/versions
+- Backend request-scoped DB access goes through the get_db dependency in app/database.py; auth/role checks go through dependencies in app/deps.py and app/security.py
+- Frontend screens live one-per-file under src/screens/, each with a co-located *.test.tsx component test
+- Frontend shares a component/icon vocabulary (src/lib/ui.tsx, src/lib/icons.tsx) and brand tokens (src/lib/brand.ts, src/index.css) across screens
+- Frontend API access goes through the single apiFetch helper in src/lib/api.ts, which attaches the bearer token and centralizes 401/403 handling
+- Client-side route protection in App.tsx (RequireAuth, RequireRole) mirrors but does not replace backend authorization
 <!-- sdlc:auto:end conventions -->
 
 <!-- sdlc:auto:start testing -->
 | Name | Command | Description |
 |---|---|---|
-| frontend unit tests | `npm run test` | Runs Vitest component tests located beside the components they cover |
-| frontend e2e tests | `npm run test:e2e` | Runs Playwright acceptance tests from frontend/e2e; builds/serves the app locally unless E2E_BASE_URL is set |
-| install e2e browser | `npm run test:e2e:install` | Installs the Chromium browser Playwright needs |
-| frontend lint | `npm run lint` | Runs ESLint over the frontend app (CI gate) |
-| backend tests | `pytest` | Runs backend pytest suite (run from backend/, uses pythonpath=. from pytest.ini) |
-| backend lint | `ruff check .` | Lints the backend Python code |
+| backend tests | `cd backend && pytest` | Runs the pytest suite (unit and integration tests under backend/tests). |
+| backend lint | `cd backend && ruff check .` | Lints the backend Python code with Ruff. |
+| backend format | `cd backend && ruff format .` | Formats backend Python code with Ruff. |
+| frontend unit tests | `cd frontend && npm test` | Runs Vitest component tests under src/ using jsdom. |
+| frontend lint | `cd frontend && npm run lint` | Runs ESLint over the frontend app; used as a development gate. |
+| frontend typecheck | `cd frontend && npm run typecheck` | Runs tsc --noEmit; not run by the build step, so worth running separately. |
+| frontend e2e | `cd frontend && npm run test:e2e` | Runs Playwright acceptance specs in frontend/e2e; builds/serves the app locally (and starts the backend via uvicorn) unless E2E_BASE_URL is set. |
 <!-- sdlc:auto:end testing -->
 
 <!-- sdlc:auto:start troubleshooting -->
 | Problem | Solution |
 |---|---|
-| Frontend requests to the API fail with a CORS error | Set ALLOWED_ORIGINS on the backend to include the frontend's origin (comma-separated); by default only http://localhost:5173 and http://127.0.0.1:5173 are allowed |
-| `npm run build` succeeds but the app has type errors | Run `npm run typecheck` (tsc --noEmit) separately, since the Vite build does not typecheck |
-| `pytest` fails with `ModuleNotFoundError: app` | Run pytest from the backend/ directory so pytest.ini's `pythonpath = .` setting applies |
-| `npm run test:e2e` fails because no browser is installed | Run `npm run test:e2e:install` first to fetch Chromium for Playwright |
-| `docker-compose up` fails with a port conflict on 6379 | docker-compose.yml defines two Redis services (redis-queue and redis) both mapping host port 6379; edit the compose file to use a different host port for one of them before starting both |
+| `npm run test:e2e` fails because no browser is installed | Run `npm run test:e2e:install` once to fetch the Playwright Chromium browser before running the e2e suite. |
+| `npm run build` succeeds but the app has type errors | Run `npm run typecheck` (tsc --noEmit) separately, since the build step does not typecheck. |
+| Backend `pytest` fails with `ModuleNotFoundError: No module named 'app'` | Run pytest from the backend/ directory; backend/pytest.ini sets pythonpath=. relative to that directory. |
+| Frontend requests to the backend are blocked by CORS | Set ALLOWED_ORIGINS (comma-separated) to the frontend's origin for the backend; it otherwise only allows http://localhost:5173 and http://127.0.0.1:5173. |
+| Backend uses an unexpected SQLite file instead of Postgres | Set the DATABASE_URL environment variable to the Postgres connection string (e.g. from docker-compose's db service); without it, app/database.py defaults to sqlite:///./app.db. |
 <!-- sdlc:auto:end troubleshooting -->
