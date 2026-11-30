@@ -78,3 +78,17 @@ EMPLOYEE_ALREADY_ERASED = ErrorCode(
     status_code=status.HTTP_409_CONFLICT,
     detail="Employee has already been erased",
 )
+
+# PATCH /goals/{id}/key-results/{kr_id}, POST /goals/{id}/submit -- AC-018, AC-019.
+GOAL_NOT_FOUND = ErrorCode(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Goal not found",
+)
+KEY_RESULT_NOT_FOUND = ErrorCode(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Key result not found",
+)
+GOAL_NOT_OWNED = ErrorCode(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="You do not own this goal",
+)

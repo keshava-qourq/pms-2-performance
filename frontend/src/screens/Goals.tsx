@@ -6,6 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { apiFetch } from "@/lib/api";
 
 const {
   Button,
@@ -115,7 +116,7 @@ const INITIAL_GOALS = {
           title: "Merchants live on the instant corridor",
           target_value: 120,
           current_value: 86,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-412",
@@ -123,7 +124,7 @@ const INITIAL_GOALS = {
           title: "Seconds cut from p95 settlement time",
           target_value: 8,
           current_value: 5,
-          status: "at_risk",
+          status: "in_progress",
         },
         {
           id: "kr-413",
@@ -131,7 +132,7 @@ const INITIAL_GOALS = {
           title: "Partner banks certified end to end",
           target_value: 4,
           current_value: 4,
-          status: "done",
+          status: "completed",
         },
       ],
     },
@@ -155,7 +156,7 @@ const INITIAL_GOALS = {
           title: "Tier-1 alert runbooks rewritten",
           target_value: 18,
           current_value: 7,
-          status: "at_risk",
+          status: "in_progress",
         },
         {
           id: "kr-472",
@@ -163,7 +164,7 @@ const INITIAL_GOALS = {
           title: "Percent of pages auto-resolved",
           target_value: 40,
           current_value: 22,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-473",
@@ -171,7 +172,7 @@ const INITIAL_GOALS = {
           title: "Weekly handover notes published",
           target_value: 12,
           current_value: 11,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -197,7 +198,7 @@ const INITIAL_GOALS = {
           title: "Mentoring sessions held",
           target_value: 24,
           current_value: 9,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-522",
@@ -205,7 +206,7 @@ const INITIAL_GOALS = {
           title: "Cross-team workstreams owned by a report",
           target_value: 2,
           current_value: 1,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -252,7 +253,7 @@ const INITIAL_GOALS = {
           title: "Controls evidenced in the audit workspace",
           target_value: 64,
           current_value: 64,
-          status: "done",
+          status: "completed",
         },
         {
           id: "kr-182",
@@ -260,7 +261,7 @@ const INITIAL_GOALS = {
           title: "Findings cleared before the auditor walkthrough",
           target_value: 9,
           current_value: 9,
-          status: "done",
+          status: "completed",
         },
       ],
     },
@@ -308,7 +309,7 @@ const INITIAL_GOALS = {
           title: "Seconds cut from reconciliation lag",
           target_value: 240,
           current_value: 155,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-632",
@@ -316,7 +317,7 @@ const INITIAL_GOALS = {
           title: "Reconciliation jobs moved to the stream processor",
           target_value: 9,
           current_value: 4,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-633",
@@ -324,7 +325,7 @@ const INITIAL_GOALS = {
           title: "Nightly fix-up scripts retired",
           target_value: 5,
           current_value: 2,
-          status: "at_risk",
+          status: "in_progress",
         },
       ],
     },
@@ -347,7 +348,7 @@ const INITIAL_GOALS = {
           title: "Endpoints accepting idempotency keys",
           target_value: 14,
           current_value: 11,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-392",
@@ -355,7 +356,7 @@ const INITIAL_GOALS = {
           title: "Duplicate-payout cases in the contract suite",
           target_value: 30,
           current_value: 26,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -380,7 +381,7 @@ const INITIAL_GOALS = {
           title: "Services publishing SLSA-3 attestations",
           target_value: 22,
           current_value: 6,
-          status: "on_track",
+          status: "in_progress",
         },
         {
           id: "kr-612",
@@ -388,7 +389,7 @@ const INITIAL_GOALS = {
           title: "Pipelines moved off the legacy runner",
           target_value: 22,
           current_value: 9,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -411,7 +412,7 @@ const INITIAL_GOALS = {
           title: "Services with automated staging refresh",
           target_value: 18,
           current_value: 5,
-          status: "at_risk",
+          status: "in_progress",
         },
         {
           id: "kr-442",
@@ -419,7 +420,7 @@ const INITIAL_GOALS = {
           title: "Manual environment tickets removed per month",
           target_value: 24,
           current_value: 9,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -447,7 +448,7 @@ const INITIAL_GOALS = {
           title: "Core metrics defined and owned",
           target_value: 48,
           current_value: 48,
-          status: "done",
+          status: "completed",
         },
         {
           id: "kr-292",
@@ -455,7 +456,7 @@ const INITIAL_GOALS = {
           title: "Finance sign-offs on the definitions",
           target_value: 3,
           current_value: 3,
-          status: "done",
+          status: "completed",
         },
       ],
     },
@@ -481,7 +482,7 @@ const INITIAL_GOALS = {
           title: "Percent reduction in monthly warehouse spend",
           target_value: 25,
           current_value: 11,
-          status: "on_track",
+          status: "in_progress",
         },
       ],
     },
@@ -504,9 +505,8 @@ const APPROVAL_META = {
 
 const KR_STATUS = {
   not_started: "Not started",
-  on_track: "On track",
-  at_risk: "At risk",
-  done: "Done",
+  in_progress: "In progress",
+  completed: "Completed",
 };
 
 const STATUS_FILTERS = [
@@ -520,7 +520,7 @@ const STATUS_FILTERS = [
 
 const krPercent = (kr) => {
   const target = Number(kr.target_value);
-  if (!target) return kr.status === "done" ? 100 : 0;
+  if (!target) return kr.status === "completed" ? 100 : 0;
   return Math.max(0, Math.min(100, Math.round((Number(kr.current_value) / target) * 100)));
 };
 
@@ -608,6 +608,7 @@ const GoalCard = ({
   onApprove,
   onRequestChanges,
   savedKr,
+  krError,
 }) => {
   const [confirming, setConfirming] = React.useState(false);
   const [reviewing, setReviewing] = React.useState(false);
@@ -848,6 +849,15 @@ const GoalCard = ({
                           ) : (
                             <span style={{ color: T.ink }}>{kr.current_value}</span>
                           )}
+                          {krError && krError.id === kr.id ? (
+                            <p
+                              role="alert"
+                              className="mt-1 text-[12px]"
+                              style={{ color: T.attention }}
+                            >
+                              {krError.message}
+                            </p>
+                          ) : null}
                         </TD>
                         <TD className="px-4 py-3 align-middle" style={{ color: T.muted }}>
                           {kr.target_value}
@@ -880,15 +890,7 @@ const GoalCard = ({
                               </Select>
                             </span>
                           ) : (
-                            <Chip
-                              tone={
-                                kr.status === "at_risk"
-                                  ? "attention"
-                                  : kr.status === "done"
-                                    ? "accent"
-                                    : "muted"
-                              }
-                            >
+                            <Chip tone={kr.status === "completed" ? "accent" : "muted"}>
                               {KR_STATUS[kr.status]}
                             </Chip>
                           )}
@@ -1084,6 +1086,7 @@ export default function Screen() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [expanded, setExpanded] = React.useState({ "g-041": true });
   const [savedKr, setSavedKr] = React.useState(null);
+  const [krError, setKrError] = React.useState(null);
   const [banner, setBanner] = React.useState(null);
   const [composerOpen, setComposerOpen] = React.useState(false);
   const [form, setForm] = React.useState({
@@ -1094,7 +1097,6 @@ export default function Screen() {
   const [formErrors, setFormErrors] = React.useState([]);
   const [sync, setSync] = React.useState("stale");
   const syncTimer = React.useRef(null);
-  const seq = React.useRef(59);
 
   React.useEffect(() => {
     setLoading(true);
@@ -1144,22 +1146,48 @@ export default function Screen() {
 
   const ownerId = viewingOwn ? ME.id : reportId;
 
-  const handleKrValue = (goalId, krId, raw) => {
+  const handleKrValue = async (goalId, krId, raw) => {
     const value = raw === "" ? 0 : Math.max(0, Number(raw));
-    patchGoal(ownerId, goalId, (g) => {
-      const key_results = g.key_results.map((kr) =>
-        kr.id === krId ? { ...kr, current_value: value } : kr,
-      );
-      return { key_results, progress: goalProgress({ ...g, key_results }) };
-    });
-    setSavedKr(krId);
+    setKrError(null);
+    setSavedKr(null);
+    try {
+      await apiFetch(`/goals/${goalId}/key-results/${krId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ current_value: value }),
+      });
+      patchGoal(ownerId, goalId, (g) => {
+        const key_results = g.key_results.map((kr) =>
+          kr.id === krId ? { ...kr, current_value: value } : kr,
+        );
+        return { key_results, progress: goalProgress({ ...g, key_results }) };
+      });
+      setSavedKr(krId);
+    } catch (err) {
+      setKrError({
+        id: krId,
+        message: err instanceof Error ? err.message : "Could not save. Try again.",
+      });
+    }
   };
 
-  const handleKrStatus = (goalId, krId, status) => {
-    patchGoal(ownerId, goalId, (g) => ({
-      key_results: g.key_results.map((kr) => (kr.id === krId ? { ...kr, status } : kr)),
-    }));
-    setSavedKr(krId);
+  const handleKrStatus = async (goalId, krId, status) => {
+    setKrError(null);
+    setSavedKr(null);
+    try {
+      await apiFetch(`/goals/${goalId}/key-results/${krId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      patchGoal(ownerId, goalId, (g) => ({
+        key_results: g.key_results.map((kr) => (kr.id === krId ? { ...kr, status } : kr)),
+      }));
+      setSavedKr(krId);
+    } catch (err) {
+      setKrError({
+        id: krId,
+        message: err instanceof Error ? err.message : "Could not save. Try again.",
+      });
+    }
   };
 
   const handleSubmitApproval = (goalId) => {
@@ -1175,23 +1203,46 @@ export default function Screen() {
     });
   };
 
-  const handleComplete = (goalId) => {
-    patchGoal(ME.id, goalId, { status: "completed", completed_at: "2026-10-30" });
+  const handleComplete = async (goalId) => {
     const g = myGoals.find((x) => x.id === goalId);
-    setBanner({
-      tone: "accent",
-      text: `${g.ref} marked complete. Your dashboard now counts it under completed objectives.`,
-      action: "dashboard",
-    });
+    try {
+      await apiFetch(`/goals/${goalId}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ status: "complete" }),
+      });
+      patchGoal(ME.id, goalId, { status: "completed", completed_at: "2026-10-30" });
+      setBanner({
+        tone: "accent",
+        text: `${g.ref} marked complete. Your dashboard now counts it under completed objectives.`,
+        action: "dashboard",
+      });
+    } catch (err) {
+      setBanner({
+        tone: "attention",
+        text:
+          err instanceof Error ? err.message : "Could not mark the objective complete. Try again.",
+      });
+    }
   };
 
-  const handleCloseGoal = (goalId) => {
-    patchGoal(ME.id, goalId, { status: "closed" });
+  const handleCloseGoal = async (goalId) => {
     const g = myGoals.find((x) => x.id === goalId);
-    setBanner({
-      tone: "muted",
-      text: `${g.ref} closed. It stays on your record but no longer counts toward this cycle.`,
-    });
+    try {
+      await apiFetch(`/goals/${goalId}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ status: "closed" }),
+      });
+      patchGoal(ME.id, goalId, { status: "closed" });
+      setBanner({
+        tone: "muted",
+        text: `${g.ref} closed. It stays on your record but no longer counts toward this cycle.`,
+      });
+    } catch (err) {
+      setBanner({
+        tone: "attention",
+        text: err instanceof Error ? err.message : "Could not close the objective. Try again.",
+      });
+    }
   };
 
   const handleApprove = (goalId) => {
@@ -1237,54 +1288,48 @@ export default function Screen() {
       krs: f.krs.map((k) => (k.key === key ? { ...k, [field]: value } : k)),
     }));
 
-  const saveObjective = (event) => {
+  const saveObjective = async (event) => {
     event.preventDefault();
     const errs = [];
     if (!form.title.trim()) errs.push("Give the objective a title.");
-    const usable = form.krs.filter((k) => k.title.trim() && String(k.target_value).trim() !== "");
+    const usable = form.krs.filter((k) => k.title.trim());
     if (!usable.length) errs.push("Add at least one key result with a title and a target value.");
     if (errs.length) {
       setFormErrors(errs);
       return;
     }
-    seq.current += 1;
-    const n = seq.current;
-    const id = `g-0${n}`;
-    const newGoal = {
-      id,
-      ref: `OBJ-26-0${n}`,
-      employee_id: ME.id,
-      title: form.title.trim(),
-      description: form.description.trim() || "No context added yet.",
-      status: "active",
-      approval_status: "draft",
-      created_at: "2026-10-30",
-      progress: 0,
-      key_results: usable.map((k, i) => ({
-        id: `kr-${n}${i + 1}`,
-        goal_id: id,
-        title: k.title.trim(),
-        target_value: Number(k.target_value),
-        current_value: 0,
-        status: "not_started",
-      })),
-    };
-    setGoals((prev) => ({ ...prev, [ME.id]: [newGoal, ...prev[ME.id]] }));
-    setForm({
-      title: "",
-      description: "",
-      krs: [{ key: `new-${Date.now()}`, title: "", target_value: "" }],
-    });
     setFormErrors([]);
-    setComposerOpen(false);
-    setExpanded((e) => ({ ...e, [id]: true }));
-    setTab("mine");
-    setStatusFilter("all");
-    setQuery("");
-    setBanner({
-      tone: "accent",
-      text: `${newGoal.ref} saved as a draft. Submit it to ${ME.manager} when the key results are settled.`,
-    });
+    try {
+      const created = await apiFetch("/goals", {
+        method: "POST",
+        body: JSON.stringify({
+          title: form.title.trim(),
+          description: form.description.trim(),
+          key_results: usable.map((k) => ({
+            title: k.title.trim(),
+            target_value: Number(k.target_value) || 0,
+          })),
+        }),
+      });
+      const newGoal = { ...created, ref: created.ref ?? created.id };
+      setGoals((prev) => ({ ...prev, [ME.id]: [newGoal, ...(prev[ME.id] || [])] }));
+      setForm({
+        title: "",
+        description: "",
+        krs: [{ key: `new-${Date.now()}`, title: "", target_value: "" }],
+      });
+      setComposerOpen(false);
+      setExpanded((e) => ({ ...e, [newGoal.id]: true }));
+      setTab("mine");
+      setStatusFilter("all");
+      setQuery("");
+      setBanner({
+        tone: "accent",
+        text: `${newGoal.title} saved and listed among your goals. Submit it to ${ME.manager} when the key results are settled.`,
+      });
+    } catch (err) {
+      setFormErrors([err instanceof Error ? err.message : "Something went wrong. Try again."]);
+    }
   };
 
   const openLookup = (event) => {
@@ -1994,6 +2039,7 @@ export default function Screen() {
                     onApprove={handleApprove}
                     onRequestChanges={handleRequestChanges}
                     savedKr={savedKr}
+                    krError={krError}
                   />
                 ))}
               </ul>

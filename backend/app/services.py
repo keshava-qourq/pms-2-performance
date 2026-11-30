@@ -14,9 +14,24 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.errors import EMPLOYEE_ALREADY_ERASED, EMPLOYEE_NOT_FOUND, FEEDBACK_RECIPIENT_NOT_FOUND
+from app.errors import (
+    EMPLOYEE_ALREADY_ERASED,
+    EMPLOYEE_NOT_FOUND,
+    FEEDBACK_RECIPIENT_NOT_FOUND,
+    GOAL_NOT_FOUND,
+    GOAL_NOT_OWNED,
+    KEY_RESULT_NOT_FOUND,
+)
 from app.models import AuditLog, Consent, CsvImportJob, Employee, Feedback, Goal, KeyResult
-from app.schemas import ConsentRequest, FeedbackCreate, GoalCreate, ManagerSummary, MeResponse
+from app.schemas import (
+    ConsentRequest,
+    FeedbackCreate,
+    GoalCreate,
+    GoalSubmitRequest,
+    KeyResultUpdate,
+    ManagerSummary,
+    MeResponse,
+)
 from app.security import hash_password, verify_password
 from app.storage import new_key, read_bytes, save_bytes
 
@@ -157,6 +172,83 @@ def create_goal(db: Session, employee: Employee, body: GoalCreate) -> Goal:
     goal.key_results = [
         KeyResult(title=kr.title, target_value=kr.target_value) for kr in body.key_results
     ]
+    db.add(goal)
+    db.commit()
+    db.refresh(goal)
+    return goal
+
+
+def _key_result_progress(key_result: KeyResult) -> float:
+    """One key result's own completion percentage, clamped to 0-100.
+
+    A key result with a target tracks how far ``current_value`` has reached
+    it; one with no target (progress tracked by status alone) is complete
+    (100) once marked ``"completed"`` and 0 otherwise.
+    """
+    if not key_result.target_value:
+        return 100.0 if key_result.status == "completed" else 0.0
+    ratio = key_result.current_value / key_result.target_value
+    return max(0.0, min(100.0, ratio * 100))
+
+
+def _recalculate_goal_progress(goal: Goal) -> float:
+    """A goal's overall progress: the average of its key results' own
+    percentages (AC-018). A goal with no key results has no progress to
+    average, so it stays at 0."""
+    if not goal.key_results:
+        return 0.0
+    total = sum(_key_result_progress(kr) for kr in goal.key_results)
+    return total / len(goal.key_results)
+
+
+def update_key_result(
+    db: Session, employee: Employee, goal_id: str, key_result_id: str, body: KeyResultUpdate
+) -> Goal:
+    """Update one key result's progress value, its status, or both, and
+    recalculate and save its parent goal's overall progress (AC-018).
+
+    Raises ``GOAL_NOT_FOUND`` when ``goal_id`` names no goal,
+    ``GOAL_NOT_OWNED`` when it belongs to someone other than ``employee``,
+    and ``KEY_RESULT_NOT_FOUND`` when ``key_result_id`` does not belong to
+    that goal.
+    """
+    goal = db.get(Goal, goal_id)
+    if goal is None:
+        raise GOAL_NOT_FOUND.raise_as_http()
+    if goal.employee_id != employee.id:
+        raise GOAL_NOT_OWNED.raise_as_http()
+
+    key_result = next((kr for kr in goal.key_results if kr.id == key_result_id), None)
+    if key_result is None:
+        raise KEY_RESULT_NOT_FOUND.raise_as_http()
+
+    if body.current_value is not None:
+        key_result.current_value = body.current_value
+    if body.status is not None:
+        key_result.status = body.status
+    db.add(key_result)
+
+    goal.progress = _recalculate_goal_progress(goal)
+    db.add(goal)
+    db.commit()
+    db.refresh(goal)
+    return goal
+
+
+def submit_goal(db: Session, employee: Employee, goal_id: str, body: GoalSubmitRequest) -> Goal:
+    """Mark a goal the caller owns as complete or closed, so the change is
+    reflected on their dashboard (AC-019).
+
+    Raises ``GOAL_NOT_FOUND`` when ``goal_id`` names no goal, and
+    ``GOAL_NOT_OWNED`` when it belongs to someone other than ``employee``.
+    """
+    goal = db.get(Goal, goal_id)
+    if goal is None:
+        raise GOAL_NOT_FOUND.raise_as_http()
+    if goal.employee_id != employee.id:
+        raise GOAL_NOT_OWNED.raise_as_http()
+
+    goal.status = body.status
     db.add(goal)
     db.commit()
     db.refresh(goal)

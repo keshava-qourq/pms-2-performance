@@ -7,7 +7,7 @@ generated route returns until it has been implemented.
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, model_validator
 
 
 class LoginRequest(BaseModel):
@@ -121,6 +121,122 @@ class CsvImportJobOut(BaseModel):
     row_errors: list[CsvImportRowError] = []
     created_at: datetime
     updated_at: datetime
+
+
+KeyResultStatus = Literal["not_started", "in_progress", "completed"]
+
+
+class KeyResultCreate(BaseModel):
+    """One key result given when an objective is created (AC-016, AC-017):
+    a title is required, a target value is optional (some key results are
+    tracked by status alone)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    target_value: float | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value
+
+
+class GoalCreate(BaseModel):
+    """POST /goals (AC-016): an objective is always owned by the signed-in
+    caller, never by an id this body could supply. AC-017: a title and at
+    least one key result are both required."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    description: str | None = None
+    key_results: list[KeyResultCreate]
+
+    @field_validator("title")
+    @classmethod
+    def _title_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value
+
+    @field_validator("key_results")
+    @classmethod
+    def _at_least_one_key_result(cls, value: list[KeyResultCreate]) -> list[KeyResultCreate]:
+        if not value:
+            raise ValueError("At least one key result is required")
+        return value
+
+
+class KeyResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    target_value: float | None
+    current_value: float
+    status: KeyResultStatus
+
+
+class GoalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    employee_id: str
+    title: str
+    description: str | None
+    status: str
+    progress: float
+    approval_status: str
+    created_at: datetime
+    key_results: list[KeyResultOut]
+
+
+# The two outcomes AC-019 lets a goal's owner mark it with through POST
+# /goals/{id}/submit. "active" (the default) and "draft"/"submitted" states
+# belong to goal creation and manager-review flows this story does not
+# touch.
+GoalCompletionStatus = Literal["complete", "closed"]
+
+
+class KeyResultUpdate(BaseModel):
+    """PATCH /goals/{id}/key-results/{kr_id} (AC-018): update a key result's
+    progress value, its status, or both. At least one must be given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_value: float | None = None
+    status: KeyResultStatus | None = None
+
+    @model_validator(mode="after")
+    def _at_least_one_field(self) -> "KeyResultUpdate":
+        if self.current_value is None and self.status is None:
+            raise ValueError("Provide current_value, status, or both")
+        return self
+
+
+class GoalSubmitRequest(BaseModel):
+    """POST /goals/{id}/submit (AC-019): the goal's owner marks it complete
+    or closed, so the change is reflected on their dashboard."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: GoalCompletionStatus
+
+
+GoalReviewDecision = Literal["approved", "rejected"]
+
+
+class GoalReviewRequest(BaseModel):
+    """POST /goals/{id}/review: a manager's decision on a submitted goal.
+    Scaffolded for the manager-review story; not implemented by this one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: GoalReviewDecision
+    comment: str | None = None
 
 
 class StubResponse(BaseModel):

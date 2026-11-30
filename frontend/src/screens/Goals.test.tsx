@@ -213,3 +213,148 @@ describe("Goals screen — Create Goal form", () => {
     expect(screen.getByLabelText(/objective title/i)).toHaveValue("Reduce on-call noise");
   });
 });
+
+describe("Goals screen — key result progress updates", () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("[AC-018] updates a key result's value, recalculates the goal's progress, and saves it", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+    const input = within(card).getByLabelText(
+      /current value for merchants live on the instant corridor/i,
+    );
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({});
+    fireEvent.change(input, { target: { value: "100" } });
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        "/goals/g-041/key-results/kr-411",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ current_value: 100 }),
+        }),
+      ),
+    );
+
+    expect(await within(card).findByText(/saved/i)).toBeInTheDocument();
+    expect(input).toHaveValue(100);
+    expect(within(card).getByRole("img", { name: "Progress 82 percent" })).toBeInTheDocument();
+  });
+
+  it("[AC-018] shows a readable error and keeps the previous value when saving a key result's value fails", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+    const input = within(card).getByLabelText(
+      /current value for merchants live on the instant corridor/i,
+    );
+
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network down"));
+    fireEvent.change(input, { target: { value: "100" } });
+
+    expect(await within(card).findByText(/network down/i)).toBeInTheDocument();
+    expect(input).toHaveValue(86);
+  });
+
+  it("[AC-018] updates a key result's status and saves it", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+    const select = within(card).getByLabelText(
+      /status for merchants live on the instant corridor/i,
+    );
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({});
+    fireEvent.change(select, { target: { value: "completed" } });
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        "/goals/g-041/key-results/kr-411",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ status: "completed" }),
+        }),
+      ),
+    );
+
+    await waitFor(() => expect(select).toHaveValue("completed"));
+  });
+});
+
+describe("Goals screen — goal status changes", () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("[AC-019] marks a goal complete and reflects it for the dashboard", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({});
+    fireEvent.click(within(card).getByRole("button", { name: /mark complete/i }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        "/goals/g-041/submit",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ status: "complete" }) }),
+      ),
+    );
+
+    expect(await screen.findByText(/marked complete/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /view dashboard/i })).toBeInTheDocument();
+  });
+
+  it("[AC-019] shows a readable error and leaves the goal active when marking it complete fails", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network down"));
+    fireEvent.click(within(card).getByRole("button", { name: /mark complete/i }));
+
+    expect(await screen.findByText(/network down/i)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /mark complete/i })).toBeInTheDocument();
+  });
+
+  it("[AC-019] closes a goal after confirming and reflects it for the dashboard", async () => {
+    renderScreen();
+    await screen.findByText(/your objectives/i);
+
+    const card = screen
+      .getByText(/ship the sepa instant payouts corridor/i)
+      .closest("li") as HTMLElement;
+
+    fireEvent.click(within(card).getByRole("button", { name: /close objective/i }));
+    vi.mocked(apiFetch).mockResolvedValueOnce({});
+    fireEvent.click(within(card).getByRole("button", { name: /yes, close it/i }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        "/goals/g-041/submit",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ status: "closed" }) }),
+      ),
+    );
+
+    expect(await screen.findByText(/closed\. it stays on your record/i)).toBeInTheDocument();
+  });
+});
