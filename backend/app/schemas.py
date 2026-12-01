@@ -239,6 +239,36 @@ class GoalReviewRequest(BaseModel):
     comment: str | None = None
 
 
+FeedbackRequestStatus = Literal["pending", "responded"]
+
+
+class FeedbackRequestCreate(BaseModel):
+    """POST /feedback/requests (AC-028): ask a chosen colleague for
+    feedback. The requester is always the signed-in caller, never an id
+    this body could supply."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_id: str
+    message: str | None = None
+
+
+class FeedbackRequestOut(BaseModel):
+    """A recorded feedback request (AC-028), and -- once the colleague has
+    responded -- the feedback they submitted against it (AC-029)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    requester_id: str
+    recipient_id: str
+    message: str | None
+    status: FeedbackRequestStatus
+    response_content: str | None = None
+    responded_at: datetime | None = None
+    created_at: datetime
+
+
 class StubResponse(BaseModel):
     """What a generated route returns until someone implements it.
 

@@ -22,10 +22,20 @@ from app.errors import (
     GOAL_NOT_OWNED,
     KEY_RESULT_NOT_FOUND,
 )
-from app.models import AuditLog, Consent, CsvImportJob, Employee, Feedback, Goal, KeyResult
+from app.models import (
+    AuditLog,
+    Consent,
+    CsvImportJob,
+    Employee,
+    Feedback,
+    FeedbackRequest,
+    Goal,
+    KeyResult,
+)
 from app.schemas import (
     ConsentRequest,
     FeedbackCreate,
+    FeedbackRequestCreate,
     GoalCreate,
     GoalSubmitRequest,
     KeyResultUpdate,
@@ -259,7 +269,14 @@ def write_feedback(db: Session, author: Employee, body: FeedbackCreate) -> Feedb
     """Persist feedback authored by ``author`` about the chosen colleague
     (AC-026). Empty content never reaches here: ``FeedbackCreate`` already
     rejects it with a 422 (AC-027). The recipient must be a real employee;
-    an unknown ``recipient_id`` raises ``FEEDBACK_RECIPIENT_NOT_FOUND``."""
+    an unknown ``recipient_id`` raises ``FEEDBACK_RECIPIENT_NOT_FOUND``.
+
+    When ``body.request_id`` names a feedback request (US-012; AC-028), the
+    matching ``FeedbackRequest`` is updated with this feedback's content and
+    marked ``"responded"``, so the requester can later see it (AC-029). An
+    unknown or mismatched ``request_id`` is not an error here: feedback can
+    still be written without a recognised request to answer.
+    """
     recipient = db.get(Employee, body.recipient_id)
     if recipient is None:
         raise FEEDBACK_RECIPIENT_NOT_FOUND.raise_as_http()
@@ -271,9 +288,58 @@ def write_feedback(db: Session, author: Employee, body: FeedbackCreate) -> Feedb
         content=body.content,
     )
     db.add(feedback)
+
+    if body.request_id:
+        request = db.get(FeedbackRequest, body.request_id)
+        if request is not None and request.recipient_id == author.id:
+            now = datetime.now(UTC)
+            request.status = "responded"
+            request.response_content = body.content
+            request.responded_at = now
+            db.add(request)
+
     db.commit()
     db.refresh(feedback)
     return feedback
+
+
+def create_feedback_request(
+    db: Session, requester: Employee, body: FeedbackRequestCreate
+) -> FeedbackRequest:
+    """Record a request that ``requester`` asks a chosen colleague for
+    feedback (AC-028). The requester is always the signed-in caller, never
+    an id the request body could supply. The recipient must be a real
+    employee; an unknown ``recipient_id`` raises
+    ``FEEDBACK_RECIPIENT_NOT_FOUND``."""
+    recipient = db.get(Employee, body.recipient_id)
+    if recipient is None:
+        raise FEEDBACK_RECIPIENT_NOT_FOUND.raise_as_http()
+
+    request = FeedbackRequest(
+        requester_id=requester.id,
+        recipient_id=body.recipient_id,
+        message=body.message,
+        status="pending",
+    )
+    db.add(request)
+    db.commit()
+    db.refresh(request)
+    return request
+
+
+def get_feedback_request_for_requester(
+    db: Session, requester: Employee, request_id: str
+) -> FeedbackRequest | None:
+    """The feedback request ``request_id`` as its own requester would see it
+    (AC-029): once the colleague has responded, this carries their submitted
+    feedback. Returns ``None`` when ``request_id`` does not exist or belongs
+    to a different requester, so a caller can turn that into a 404 without
+    revealing whether the request exists for someone else."""
+    return (
+        db.query(FeedbackRequest)
+        .filter(FeedbackRequest.id == request_id, FeedbackRequest.requester_id == requester.id)
+        .first()
+    )
 
 
 def direct_reports(db: Session, manager_id: str) -> list[Employee]:

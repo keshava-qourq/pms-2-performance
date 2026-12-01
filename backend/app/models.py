@@ -128,6 +128,39 @@ class Feedback(Base):
     )
 
 
+class FeedbackRequest(Base):
+    """A request that one employee asks a chosen colleague for feedback
+    (US-012; AC-028), and -- once the colleague has responded by writing
+    feedback that names this request -- the response linked to it (AC-029).
+
+    ``status`` starts ``"pending"`` and becomes ``"responded"`` the moment a
+    ``Feedback`` row is written with this request's id (see
+    ``app.services.write_feedback``), which also copies the feedback's
+    content and timestamp here so the requester can see both in one read.
+    """
+
+    __tablename__ = "feedback_requests"
+    __table_args__ = (
+        Index("ix_feedback_requests_requester_id", "requester_id"),
+        Index("ix_feedback_requests_recipient_id", "recipient_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    requester_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("employees.id"), nullable=False
+    )
+    recipient_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("employees.id"), nullable=False
+    )
+    message: Mapped[str | None] = mapped_column(String(), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    response_content: Mapped[str | None] = mapped_column(String(), nullable=True)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class Consent(Base):
     """An employee's own consent status for a given data-processing purpose
     (US-006; AC-040). One row per ``(employee_id, purpose)``."""
@@ -211,6 +244,7 @@ __all__ = [
     "CsvImportJob",
     "Employee",
     "Feedback",
+    "FeedbackRequest",
     "Goal",
     "KeyResult",
 ]

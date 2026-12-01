@@ -6,6 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { apiFetch } from "@/lib/api";
 
 const {
   Card,
@@ -404,7 +405,7 @@ export default function Screen() {
     setConfirmDecline(null);
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const next = {};
     if (!recipient)
@@ -420,29 +421,30 @@ export default function Screen() {
       return;
     }
 
+    const person = COLLEAGUES.find((c) => c.id === recipient);
     setSending(true);
-    const t = setTimeout(() => {
-      setSending(false);
-      const person = COLLEAGUES.find((c) => c.id === recipient);
-      if (person.status === "closed") {
-        setFormError(
-          person.name +
-            "'s employee record was closed on 12 October, so nothing can be filed against it. Your draft is kept — pick another colleague, or ask People Ops to reopen the record.",
-        );
-        return;
-      }
-
+    try {
       if (mode === "give") {
+        // AC-026: save the feedback through the generated client, for the
+        // chosen colleague -- optionally answering a request they sent.
+        const result = await apiFetch("/feedback", {
+          method: "POST",
+          body: JSON.stringify({
+            recipient_id: recipient,
+            content: content.trim(),
+            request_id: linkedRequest ? linkedRequest.id : null,
+          }),
+        });
         const item = {
-          id: "fb-" + Math.floor(Math.random() * 9000 + 2300),
-          personId: person.id,
-          person: person.name,
-          role: person.title.split(" · ")[0],
+          id: result.id,
+          personId: result.recipient_id,
+          person: person ? person.name : result.recipient_id,
+          role: person ? person.title.split(" · ")[0] : "",
           date: "Just now",
-          ts: 20261030,
-          requestId: linkedRequest ? linkedRequest.id : null,
-          tag: linkedRequest ? "Answer to their request" : null,
-          content: content.trim(),
+          ts: Date.now(),
+          requestId: result.request_id,
+          tag: result.request_id ? "Answer to their request" : null,
+          content: result.content,
           isNew: true,
         };
         setGiven((prev) => [item, ...prev]);
@@ -455,18 +457,32 @@ export default function Screen() {
           kind: "sent",
           text:
             "Feedback sent to " +
-            person.name +
+            (person ? person.name : result.recipient_id) +
             ". Only the two of you and your managers can read it.",
         });
         setTab("given");
       } else {
+        // AC-028: record a request for feedback from the chosen colleague
+        // through the generated client, so they can see and respond to it.
+        const result = await apiFetch("/feedback/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            recipient_id: recipient,
+            message: null,
+          }),
+        });
         const req = {
-          id: "fr-" + Math.floor(Math.random() * 400 + 340),
-          personId: person.id,
-          person: person.name,
-          role: person.title.split(" · ")[0],
-          sent: "30 Oct 2026",
-          status: "pending",
+          id: result.id,
+          personId: result.recipient_id,
+          person: person ? person.name : result.recipient_id,
+          role: person ? person.title.split(" · ")[0] : "",
+          sent: "Just now",
+          status: result.status,
+          // AC-029: once the colleague responds, their submitted feedback
+          // (carried on the same request record) is shown here.
+          restricted: false,
+          reply: result.response_content ?? undefined,
+          replyDate: result.responded_at ?? undefined,
           isNew: true,
         };
         setSent((prev) => [req, ...prev]);
@@ -474,7 +490,7 @@ export default function Screen() {
           kind: "sent",
           text:
             "Request sent to " +
-            person.name +
+            (person ? person.name : result.recipient_id) +
             ". It's in their inbox now; you'll be notified when they answer.",
         });
         setTab("requests");
@@ -484,8 +500,11 @@ export default function Screen() {
       setLinkedRequest(null);
       setSynced("just now");
       setQuery("");
-    }, 760);
-    timers.current.push(t);
+    } catch (err) {
+      setFormError(err && err.message ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   function matches(item) {
