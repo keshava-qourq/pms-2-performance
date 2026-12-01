@@ -6,7 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 
 const {
   Card,
@@ -422,18 +422,12 @@ export default function Screen() {
     }
 
     const person = COLLEAGUES.find((c) => c.id === recipient);
-    if (person && person.status === "closed") {
-      setFormError(
-        person.name +
-          "'s employee record was closed on 12 October, so nothing can be filed against it. Your draft is kept — pick another colleague, or ask People Ops to reopen the record.",
-      );
-      return;
-    }
-
-    if (mode === "give") {
-      setSending(true);
-      try {
-        const created = await apiFetch("/feedback", {
+    setSending(true);
+    try {
+      if (mode === "give") {
+        // AC-026: save the feedback through the generated client, for the
+        // chosen colleague -- optionally answering a request they sent.
+        const result = await apiFetch("/feedback", {
           method: "POST",
           body: JSON.stringify({
             recipient_id: recipient,
@@ -442,15 +436,15 @@ export default function Screen() {
           }),
         });
         const item = {
-          id: created.id,
-          personId: created.recipient_id,
-          person: person ? person.name : created.recipient_id,
+          id: result.id,
+          personId: result.recipient_id,
+          person: person ? person.name : result.recipient_id,
           role: person ? person.title.split(" · ")[0] : "",
           date: "Just now",
           ts: Date.now(),
-          requestId: created.request_id,
-          tag: created.request_id ? "Answer to their request" : null,
-          content: created.content,
+          requestId: result.request_id,
+          tag: result.request_id ? "Answer to their request" : null,
+          content: result.content,
           isNew: true,
         };
         setGiven((prev) => [item, ...prev]);
@@ -463,55 +457,54 @@ export default function Screen() {
           kind: "sent",
           text:
             "Feedback sent to " +
-            (person ? person.name : "your colleague") +
+            (person ? person.name : result.recipient_id) +
             ". Only the two of you and your managers can read it.",
         });
         setTab("given");
-        setContent("");
-        setRecipient("");
-        setLinkedRequest(null);
-        setSynced("just now");
-        setQuery("");
-      } catch (err) {
-        if (err instanceof ApiError && typeof err.detail === "string") {
-          setFormError(err.detail);
-        } else {
-          setFormError(err instanceof Error ? err.message : "Something went wrong. Try again.");
-        }
-      } finally {
-        setSending(false);
+      } else {
+        // AC-028: record a request for feedback from the chosen colleague
+        // through the generated client, so they can see and respond to it.
+        const result = await apiFetch("/feedback/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            recipient_id: recipient,
+            message: null,
+          }),
+        });
+        const req = {
+          id: result.id,
+          personId: result.recipient_id,
+          person: person ? person.name : result.recipient_id,
+          role: person ? person.title.split(" · ")[0] : "",
+          sent: "Just now",
+          status: result.status,
+          // AC-029: once the colleague responds, their submitted feedback
+          // (carried on the same request record) is shown here.
+          restricted: false,
+          reply: result.response_content ?? undefined,
+          replyDate: result.responded_at ?? undefined,
+          isNew: true,
+        };
+        setSent((prev) => [req, ...prev]);
+        setBanner({
+          kind: "sent",
+          text:
+            "Request sent to " +
+            (person ? person.name : result.recipient_id) +
+            ". It's in their inbox now; you'll be notified when they answer.",
+        });
+        setTab("requests");
       }
-      return;
-    }
-
-    setSending(true);
-    const t = setTimeout(() => {
-      setSending(false);
-      const req = {
-        id: "fr-" + Math.floor(Math.random() * 400 + 340),
-        personId: person.id,
-        person: person.name,
-        role: person.title.split(" · ")[0],
-        sent: "30 Oct 2026",
-        status: "pending",
-        isNew: true,
-      };
-      setSent((prev) => [req, ...prev]);
-      setBanner({
-        kind: "sent",
-        text:
-          "Request sent to " +
-          person.name +
-          ". It's in their inbox now; you'll be notified when they answer.",
-      });
-      setTab("requests");
       setContent("");
       setRecipient("");
       setLinkedRequest(null);
       setSynced("just now");
       setQuery("");
-    }, 760);
-    timers.current.push(t);
+    } catch (err) {
+      setFormError(err && err.message ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   function matches(item) {

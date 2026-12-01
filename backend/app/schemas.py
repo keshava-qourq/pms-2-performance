@@ -7,7 +7,7 @@ generated route returns until it has been implemented.
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, model_validator
 
 
 class LoginRequest(BaseModel):
@@ -94,46 +94,90 @@ class EmployeeListResponse(BaseModel):
     page_size: int
 
 
-class EmployeeErasureResponse(BaseModel):
-    """What actioning an erasure returns (AC-037, AC-038): confirmation that
-    the employee's personal data has been removed/anonymised, never the
-    data itself."""
+CsvImportJobStatus = Literal["queued", "processing", "completed", "failed"]
+
+
+class CsvImportRowError(BaseModel):
+    """Why one row of an uploaded CSV was rejected (AC-013, NFR-009)."""
+
+    row_number: int
+    email: str | None = None
+    errors: list[str]
+
+
+class CsvImportJobOut(BaseModel):
+    """A bulk import job's progress and outcome (AC-012, AC-013, AC-014,
+    NFR-006): queued for background processing, then polled by job id for a
+    summary of rows created, rows updated and rows rejected, each with why."""
+
+    model_config = ConfigDict(from_attributes=True)
 
     id: str
-    status: str
-    erased_at: datetime
+    status: CsvImportJobStatus
+    total_rows: int | None = None
+    created_count: int = 0
+    updated_count: int = 0
+    failed_count: int = 0
+    row_errors: list[CsvImportRowError] = []
+    created_at: datetime
+    updated_at: datetime
+
+
+KeyResultStatus = Literal["not_started", "in_progress", "completed"]
 
 
 class KeyResultCreate(BaseModel):
-    """One measurable key result of a new objective (AC-016)."""
+    """One key result given when an objective is created (AC-016, AC-017):
+    a title is required, a target value is optional (some key results are
+    tracked by status alone)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1)
+    title: str
     target_value: float | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value
 
 
 class GoalCreate(BaseModel):
-    """AC-016: a title, an optional description and one or more key results.
-    AC-017: a missing title, or an empty ``key_results`` list, is rejected
-    with a 422 naming the field(s) that are required."""
+    """POST /goals (AC-016): an objective is always owned by the signed-in
+    caller, never by an id this body could supply. AC-017: a title and at
+    least one key result are both required."""
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1)
+    title: str
     description: str | None = None
-    key_results: list[KeyResultCreate] = Field(min_length=1)
+    key_results: list[KeyResultCreate]
+
+    @field_validator("title")
+    @classmethod
+    def _title_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value
+
+    @field_validator("key_results")
+    @classmethod
+    def _at_least_one_key_result(cls, value: list[KeyResultCreate]) -> list[KeyResultCreate]:
+        if not value:
+            raise ValueError("At least one key result is required")
+        return value
 
 
 class KeyResultOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    goal_id: str
     title: str
     target_value: float | None
     current_value: float
-    status: str
+    status: KeyResultStatus
 
 
 class GoalOut(BaseModel):
@@ -150,82 +194,79 @@ class GoalOut(BaseModel):
     key_results: list[KeyResultOut]
 
 
+# The two outcomes AC-019 lets a goal's owner mark it with through POST
+# /goals/{id}/submit. "active" (the default) and "draft"/"submitted" states
+# belong to goal creation and manager-review flows this story does not
+# touch.
+GoalCompletionStatus = Literal["complete", "closed"]
+
+
 class KeyResultUpdate(BaseModel):
-    """Scaffolded for a later story (key result progress updates); shape
-    matches the approved architecture. Not yet backed by any logic."""
+    """PATCH /goals/{id}/key-results/{kr_id} (AC-018): update a key result's
+    progress value, its status, or both. At least one must be given."""
 
     model_config = ConfigDict(extra="forbid")
 
     current_value: float | None = None
-    status: str | None = None
+    status: KeyResultStatus | None = None
+
+    @model_validator(mode="after")
+    def _at_least_one_field(self) -> "KeyResultUpdate":
+        if self.current_value is None and self.status is None:
+            raise ValueError("Provide current_value, status, or both")
+        return self
+
+
+class GoalSubmitRequest(BaseModel):
+    """POST /goals/{id}/submit (AC-019): the goal's owner marks it complete
+    or closed, so the change is reflected on their dashboard."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: GoalCompletionStatus
+
+
+GoalReviewDecision = Literal["approved", "rejected"]
 
 
 class GoalReviewRequest(BaseModel):
-    """Scaffolded for a later story (manager review of a submitted goal);
-    shape matches the approved architecture. Not yet backed by any logic."""
+    """POST /goals/{id}/review: a manager's decision on a submitted goal.
+    Scaffolded for the manager-review story; not implemented by this one."""
 
     model_config = ConfigDict(extra="forbid")
 
-    decision: str
+    decision: GoalReviewDecision
     comment: str | None = None
 
 
-class FeedbackCreate(BaseModel):
-    """AC-026: a colleague and non-empty feedback text. AC-027: blank or
-    missing ``content`` is rejected with a 422 naming the field."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    recipient_id: str
-    content: str = Field(min_length=1)
-    request_id: str | None = None
-
-
-class FeedbackOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    author_id: str
-    recipient_id: str
-    request_id: str | None
-    content: str
-    created_at: datetime
+FeedbackRequestStatus = Literal["pending", "responded"]
 
 
 class FeedbackRequestCreate(BaseModel):
-    """Scaffolded for a later story (requesting feedback from a colleague);
-    shape matches the approved architecture. Not yet backed by any logic."""
+    """POST /feedback/requests (AC-028): ask a chosen colleague for
+    feedback. The requester is always the signed-in caller, never an id
+    this body could supply."""
 
     model_config = ConfigDict(extra="forbid")
 
-    target_id: str
+    recipient_id: str
+    message: str | None = None
 
 
-ConsentStatus = Literal["granted", "denied", "withdrawn"]
-
-
-class ConsentRequest(BaseModel):
-    """AC-040: the processing purpose and the consent status to record for
-    it. ``purpose`` names what the employee is consenting to (for example
-    ``"feedback_sharing"``); the caller's own identity is never taken from
-    the body."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    purpose: str = Field(min_length=1)
-    status: ConsentStatus
-
-
-class ConsentOut(BaseModel):
-    """The recorded/updated consent, retrievable afterwards (AC-040)."""
+class FeedbackRequestOut(BaseModel):
+    """A recorded feedback request (AC-028), and -- once the colleague has
+    responded -- the feedback they submitted against it (AC-029)."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    employee_id: str
-    purpose: str
-    status: str
-    recorded_at: datetime
+    requester_id: str
+    recipient_id: str
+    message: str | None
+    status: FeedbackRequestStatus
+    response_content: str | None = None
+    responded_at: datetime | None = None
+    created_at: datetime
 
 
 class StubResponse(BaseModel):

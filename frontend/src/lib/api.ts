@@ -59,10 +59,14 @@ export class ApiError extends Error {
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const isLogin = path === "/auth/login";
   const bearer = isLogin ? API_SECRET_KEY : (authToken ?? API_SECRET_KEY);
+  // A FormData body (e.g. a CSV file upload) must let the browser set its own
+  // multipart Content-Type with the boundary; forcing application/json here
+  // would break the upload.
+  const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       ...(init?.headers ?? {}),
     },

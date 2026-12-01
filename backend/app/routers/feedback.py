@@ -1,8 +1,10 @@
 """Feedback: writing it, requesting it, and listing given/received.
 
-POST /feedback is this story's endpoint (AC-026, AC-027). The other two
-routes are scaffolded from the approved architecture for later stories and
-stay stubs until those are built.
+POST /feedback (AC-026, AC-027) and POST /feedback/requests (AC-028,
+AC-029) are this story's endpoints; the latter is declared here as a stub
+until its logic is implemented. GET /feedback is scaffolded from the
+approved architecture for a later story and stays a stub until that is
+built.
 """
 
 from typing import Literal
@@ -13,8 +15,15 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.errors import FEEDBACK_RECIPIENT_NOT_FOUND
 from app.models import Employee
-from app.schemas import FeedbackCreate, FeedbackOut, FeedbackRequestCreate, StubResponse
+from app.schemas import (
+    FeedbackCreate,
+    FeedbackOut,
+    FeedbackRequestCreate,
+    FeedbackRequestOut,
+    StubResponse,
+)
 from app.security import get_current_employee
+from app.services import create_feedback_request
 from app.services import write_feedback as save_feedback
 
 router = APIRouter(tags=["feedback"])
@@ -43,9 +52,29 @@ async def write_feedback(
     return FeedbackOut.model_validate(feedback)
 
 
-@router.post("/feedback/requests", response_model=StubResponse)
-async def request_feedback(body: FeedbackRequestCreate) -> StubResponse:
-    return StubResponse(endpoint="POST /feedback/requests")
+_REQUEST_RESPONSES = {
+    **FEEDBACK_RECIPIENT_NOT_FOUND.openapi_response(),
+}
+
+
+@router.post(
+    "/feedback/requests",
+    response_model=FeedbackRequestOut,
+    status_code=status.HTTP_201_CREATED,
+    responses=_REQUEST_RESPONSES,
+)
+async def request_feedback(
+    body: FeedbackRequestCreate,
+    current: Employee = Depends(get_current_employee),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> FeedbackRequestOut:
+    """AC-028: record a request for feedback from a chosen colleague, so the
+    colleague can see and respond to it; the requester is always the
+    signed-in caller, never an id this body could supply. AC-029: once the
+    colleague responds, the request (fetched by its requester) carries their
+    submitted feedback."""
+    request = create_feedback_request(db, current, body)
+    return FeedbackRequestOut.model_validate(request)
 
 
 @router.get("/feedback", response_model=StubResponse)

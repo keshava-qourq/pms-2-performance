@@ -54,14 +54,42 @@ EMPLOYEE_MANAGER_CYCLE = ErrorCode(
     detail="manager_id would create a reporting cycle",
 )
 
-# POST /feedback -- AC-026: feedback must be associated with a real colleague.
+# POST /feedback, POST /feedback/requests -- AC-026, AC-028: feedback (given
+# or requested) must be associated with a real colleague.
 FEEDBACK_RECIPIENT_NOT_FOUND = ErrorCode(
     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
     detail="recipient_id does not exist",
+)
+
+# POST /admin/imports -- AC-012, AC-013, NFR-009: only a well-formed,
+# non-empty CSV is queued for background processing.
+IMPORT_FILE_INVALID = ErrorCode(
+    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+    detail="Uploaded file must be a non-empty CSV",
+)
+
+# GET /admin/imports/{job_id} -- AC-012: polling an unknown or someone else's job id.
+IMPORT_JOB_NOT_FOUND = ErrorCode(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Import job not found",
 )
 
 # POST /admin/employees/{id}/erase -- AC-037, AC-038.
 EMPLOYEE_ALREADY_ERASED = ErrorCode(
     status_code=status.HTTP_409_CONFLICT,
     detail="Employee has already been erased",
+)
+
+# PATCH /goals/{id}/key-results/{kr_id}, POST /goals/{id}/submit -- AC-018, AC-019.
+GOAL_NOT_FOUND = ErrorCode(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Goal not found",
+)
+KEY_RESULT_NOT_FOUND = ErrorCode(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Key result not found",
+)
+GOAL_NOT_OWNED = ErrorCode(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="You do not own this goal",
 )

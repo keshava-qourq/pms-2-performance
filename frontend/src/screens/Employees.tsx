@@ -7,7 +7,7 @@ import { brand } from "@/lib/brand";
 import { apiFetch, ApiError } from "@/lib/api";
 
 const { Button, Input, Label, Select, Table, THead, TBody, TR, TH, TD, Empty } = UI;
-const { Plus, Edit, Trash } = Icons;
+const { Plus, Edit } = Icons;
 
 const PAGE_SIZE = 25;
 
@@ -31,10 +31,24 @@ interface ListResponse {
   page_size: number;
 }
 
-interface ErasureResponse {
+type ImportJobStatus = "queued" | "processing" | "completed" | "failed";
+
+interface ImportRowError {
+  row_number: number;
+  email: string | null;
+  errors: string[];
+}
+
+interface ImportJob {
   id: string;
-  status: string;
-  erased_at: string;
+  status: ImportJobStatus;
+  total_rows: number | null;
+  created_count: number;
+  updated_count: number;
+  failed_count: number;
+  row_errors: ImportRowError[];
+  created_at: string;
+  updated_at: string;
 }
 
 interface EmployeeFormValues {
@@ -257,41 +271,54 @@ function EmployeeForm({
   );
 }
 
-function EraseConfirm({
-  employee,
-  onErased,
-  onCancel,
-}: {
-  employee: Employee;
-  onErased: (id: string) => void;
-  onCancel: () => void;
-}) {
-  const [submitting, setSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+function ImportPanel({ onImported }: { onImported: () => void }) {
+  const [file, setFile] = React.useState<File | null>(null);
+  const [job, setJob] = React.useState<ImportJob | null>(null);
+  const [uploading, setUploading] = React.useState(false);
+  const [checking, setChecking] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
 
-  const handleConfirm = async () => {
-    setSubmitting(true);
-    setError(null);
+  const handleUpload = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    if (!file) {
+      setFormError("Choose a CSV file to upload.");
+      return;
+    }
+    setUploading(true);
     try {
-      await apiFetch<ErasureResponse>(`/admin/employees/${employee.id}/erase`, {
+      const body = new FormData();
+      body.append("file", file, file.name);
+      const created = await apiFetch<ImportJob>("/admin/imports", {
         method: "POST",
+        body,
       });
-      onErased(employee.id);
+      setJob(created);
+      if (created.status === "completed") onImported();
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong. Try again.",
-      );
-      setSubmitting(false);
+      setFormError(err instanceof ApiError ? err.message : "We could not upload that file.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleCheckStatus = async () => {
+    if (!job) return;
+    setChecking(true);
+    setFormError(null);
+    try {
+      const updated = await apiFetch<ImportJob>(`/admin/imports/${job.id}`);
+      setJob(updated);
+      if (updated.status === "completed") onImported();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "We could not check the import status.");
+    } finally {
+      setChecking(false);
     }
   };
 
   return (
     <div
-      data-testid="erase-confirmation"
       className="mt-6 max-w-lg rounded-[var(--brand-radius)] border p-5"
       style={{
         borderColor: "rgba(233,237,233,0.12)",
@@ -299,25 +326,77 @@ function EraseConfirm({
       }}
     >
       <h2 className="text-lg" style={{ fontFamily: brand.fontHeading }}>
-        Erase {employee.name}&rsquo;s personal data
+        Bulk import employees
       </h2>
-      <p className="mt-2 text-sm" style={{ color: brand.neutralColor }}>
-        This removes or anonymises {employee.name}&rsquo;s personal data in line with the
-        organization&rsquo;s retention policy. This cannot be undone.
+      <p className="mt-1 text-sm" style={{ color: brand.neutralColor }}>
+        Upload a CSV to create new employees and update existing ones.
       </p>
-      {error ? (
-        <p role="alert" className="mt-3 text-sm" style={{ color: "#cc8a76" }}>
-          {error}
-        </p>
+      <form
+        onSubmit={handleUpload}
+        aria-label="Import employees from CSV"
+        className="mt-4 flex flex-col gap-3"
+      >
+        <div>
+          <Label htmlFor="import-file">CSV file</Label>
+          <Input
+            id="import-file"
+            type="file"
+            accept=".csv,text/csv"
+            className="mt-1"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </div>
+        {formError ? (
+          <p role="alert" className="text-sm" style={{ color: "#cc8a76" }}>
+            {formError}
+          </p>
+        ) : null}
+        <div>
+          <Button type="submit" disabled={uploading}>
+            {uploading ? "Uploading…" : "Upload CSV"}
+          </Button>
+        </div>
+      </form>
+
+      {job ? (
+        <div role="status" aria-live="polite" className="mt-4 text-sm">
+          {job.status === "queued" || job.status === "processing" ? (
+            <div className="flex flex-col items-start gap-2">
+              <p>Import queued. Check status for the latest summary.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleCheckStatus}
+                disabled={checking}
+              >
+                {checking ? "Checking…" : "Check import status"}
+              </Button>
+            </div>
+          ) : job.status === "completed" ? (
+            <div>
+              <p>
+                {job.created_count} created, {job.updated_count} updated, {job.failed_count} failed.
+              </p>
+              {job.row_errors.length > 0 ? (
+                <div className="mt-3">
+                  <h3 className="text-sm font-medium">Rows that need fixing</h3>
+                  <ul className="mt-2 list-disc pl-5">
+                    {job.row_errors.map((rowError) => (
+                      <li key={rowError.row_number}>
+                        Row {rowError.row_number}
+                        {rowError.email ? ` (${rowError.email})` : ""}: {rowError.errors.join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <p role="alert">Import failed. {job.failed_count} rows could not be processed.</p>
+          )}
+        </div>
       ) : null}
-      <div className="mt-4 flex gap-2">
-        <Button type="button" onClick={handleConfirm} disabled={submitting}>
-          {submitting ? "Erasing…" : "Erase personal data"}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
-          Cancel
-        </Button>
-      </div>
     </div>
   );
 }
@@ -335,8 +414,6 @@ export default function Screen() {
     mode: "closed" | "create" | "edit";
     id: string | null;
   }>({ mode: "closed", id: null });
-  const [eraseTarget, setEraseTarget] = React.useState<Employee | null>(null);
-  const [erasedIds, setErasedIds] = React.useState<Set<string>>(new Set());
 
   React.useEffect(() => {
     const t = setTimeout(() => {
@@ -377,27 +454,10 @@ export default function Screen() {
   const managerOptions = items.filter((e) => e.role === "manager" || e.role === "hr_admin");
   const editing = panel.mode === "edit" ? (items.find((e) => e.id === panel.id) ?? null) : null;
 
-  const isErased = (id: string) => erasedIds.has(id);
-  const displayName = (emp: Employee) => (isErased(emp.id) ? "Erased employee" : emp.name);
-
   const managerNameFor = (id: string | null) => {
     if (!id) return "—";
     const found = items.find((e) => e.id === id);
-    return found ? displayName(found) : id;
-  };
-
-  const directReportsFor = (id: string): string => {
-    const reports = items.filter((e) => e.manager_id === id).map((e) => displayName(e));
-    return reports.length > 0 ? reports.join(", ") : "—";
-  };
-
-  const handleErased = (id: string) => {
-    setErasedIds((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
-    setEraseTarget(null);
+    return found ? found.name : id;
   };
 
   const handleCreated = (created: Employee) => {
@@ -432,16 +492,15 @@ export default function Screen() {
           </div>
           <Button
             type="button"
-            onClick={() => {
-              setEraseTarget(null);
-              setPanel({ mode: "create", id: null });
-            }}
+            onClick={() => setPanel({ mode: "create", id: null })}
             className="inline-flex items-center gap-2"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             New employee
           </Button>
         </header>
+
+        <ImportPanel onImported={() => setRefreshKey((k) => k + 1)} />
 
         <div className="mt-6 max-w-sm">
           <Label htmlFor="employee-search">Search</Label>
@@ -476,14 +535,6 @@ export default function Screen() {
               />
             </div>
           </div>
-        ) : null}
-
-        {eraseTarget ? (
-          <EraseConfirm
-            employee={eraseTarget}
-            onErased={handleErased}
-            onCancel={() => setEraseTarget(null)}
-          />
         ) : null}
 
         <div className="mt-8">
@@ -523,7 +574,6 @@ export default function Screen() {
                     <TH scope="col">Email</TH>
                     <TH scope="col">Role</TH>
                     <TH scope="col">Manager</TH>
-                    <TH scope="col">Direct reports</TH>
                     <TH scope="col">Status</TH>
                     <TH scope="col">
                       <span className="sr-only">Actions</span>
@@ -533,50 +583,21 @@ export default function Screen() {
                 <TBody>
                   {items.map((e) => (
                     <TR key={e.id}>
-                      <TD>{displayName(e)}</TD>
-                      <TD>{isErased(e.id) ? "—" : e.email}</TD>
+                      <TD>{e.name}</TD>
+                      <TD>{e.email}</TD>
                       <TD>{roleLabel(e.role)}</TD>
                       <TD>{managerNameFor(e.manager_id)}</TD>
-                      <TD data-testid={`direct-reports-${e.id}`}>{directReportsFor(e.id)}</TD>
-                      <TD>{isErased(e.id) ? "Erased" : e.status}</TD>
+                      <TD>{e.status}</TD>
                       <TD>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setEraseTarget(null);
-                              setPanel({ mode: "edit", id: e.id });
-                            }}
-                            aria-label={`Edit ${e.name}`}
-                          >
-                            <Edit className="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                          {isErased(e.id) ? (
-                            <span
-                              data-testid={`erase-status-${e.id}`}
-                              className="text-xs"
-                              style={{ color: brand.neutralColor }}
-                            >
-                              Erased
-                            </span>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setPanel({ mode: "closed", id: null });
-                                setEraseTarget(e);
-                              }}
-                              aria-label={`Erase data for ${e.name}`}
-                              data-testid={`erase-btn-${e.id}`}
-                            >
-                              <Trash className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                          )}
-                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPanel({ mode: "edit", id: e.id })}
+                          aria-label={`Edit ${e.name}`}
+                        >
+                          <Edit className="h-4 w-4" aria-hidden="true" />
+                        </Button>
                       </TD>
                     </TR>
                   ))}
