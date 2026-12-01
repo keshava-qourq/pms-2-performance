@@ -17,9 +17,17 @@ _No E2E run yet._
 <!-- sdlc:auto:end unit -->
 
 <!-- sdlc:auto:start dev-checks -->
-### Sprint 3
+### Sprint 4
 
 _No test steps recorded._
+
+### Sprint 3
+
+| Step | Status | Ticket | Finished |
+|---|---|---|---|
+| write_tests | succeeded | US-005 | 2026-11-30 |
+| write_tests | succeeded | US-008 | 2026-11-30 |
+| write_tests | succeeded | US-012 | 2026-12-01 |
 
 ### Sprint 2
 
