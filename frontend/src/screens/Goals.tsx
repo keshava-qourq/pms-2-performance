@@ -143,7 +143,7 @@ const INITIAL_GOALS = {
       title: "Make payments on-call sustainable",
       description:
         "Cut the noise that wakes the team at night, and write down what we actually do about the pages that remain.",
-      status: "at_risk",
+      status: "active",
       approval_status: "approved",
       created_at: "2026-09-02",
       reviewed_by: "Dominic Shaw",
@@ -399,7 +399,7 @@ const INITIAL_GOALS = {
       employee_id: "emp-118",
       title: "Keep staging within thirty minutes of production",
       description: "Teams stopped trusting staging in August. Automated refresh is the way back.",
-      status: "at_risk",
+      status: "active",
       approval_status: "approved",
       created_at: "2026-08-26",
       reviewed_by: "Priya Raghunathan",
@@ -491,7 +491,6 @@ const INITIAL_GOALS = {
 
 const STATUS_META = {
   active: { label: "Active", tone: "muted" },
-  at_risk: { label: "At risk", tone: "attention" },
   completed: { label: "Completed", tone: "accent" },
   closed: { label: "Closed", tone: "muted" },
 };
@@ -512,7 +511,6 @@ const KR_STATUS = {
 const STATUS_FILTERS = [
   { value: "all", label: "All objectives" },
   { value: "active", label: "Active" },
-  { value: "at_risk", label: "At risk" },
   { value: "pending", label: "Awaiting approval" },
   { value: "completed", label: "Completed" },
   { value: "closed", label: "Closed" },
@@ -658,13 +656,11 @@ const GoalCard = ({
               <Chip
                 tone={st.tone}
                 icon={
-                  goal.status === "at_risk"
-                    ? Icons.AlertCircle
-                    : goal.status === "completed"
-                      ? Icons.CheckCircle
-                      : goal.status === "closed"
-                        ? Icons.X
-                        : Icons.ChevronRight
+                  goal.status === "completed"
+                    ? Icons.CheckCircle
+                    : goal.status === "closed"
+                      ? Icons.X
+                      : Icons.ChevronRight
                 }
               >
                 {st.label}
@@ -928,7 +924,7 @@ const GoalCard = ({
               </Button>
             ) : null}
 
-            {editable && (goal.status === "active" || goal.status === "at_risk") ? (
+            {editable && goal.status === "active" ? (
               <React.Fragment>
                 <Button
                   type="button"
@@ -1111,7 +1107,7 @@ export default function Screen() {
   const viewedGoals = goals[viewingOwn ? ME.id : reportId] || [];
 
   const myGoals = goals[ME.id] || [];
-  const myActive = myGoals.filter((g) => g.status === "active" || g.status === "at_risk");
+  const myActive = myGoals.filter((g) => g.status === "active");
   const avgProgress = myActive.length
     ? Math.round(myActive.reduce((s, g) => s + goalProgress(g), 0) / myActive.length)
     : 0;
