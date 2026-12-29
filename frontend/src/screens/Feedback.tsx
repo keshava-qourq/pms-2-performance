@@ -199,7 +199,7 @@ const INITIAL_SENT = [
     person: "Ines Marchetti",
     role: "Engineering Manager",
     sent: "21 Oct 2026",
-    status: "answered",
+    status: "responded",
     restricted: false,
     reply:
       "You asked where you stand on the pricing migration. Short answer: it landed because you wrote the handover before anyone asked for it — Kenji picked up the last three endpoints in a day and nothing came back to you.",
@@ -211,7 +211,7 @@ const INITIAL_SENT = [
     person: "Daniel Weiss",
     role: "Backend Engineer",
     sent: "12 Oct 2026",
-    status: "answered",
+    status: "responded",
     restricted: true,
   },
   {
@@ -220,7 +220,11 @@ const INITIAL_SENT = [
     person: "Jonas Brandt",
     role: "QA Engineer",
     sent: "2 Oct 2026",
-    status: "declined",
+    // Declining isn't a request status the API returns (FeedbackRequestOut.status
+    // is only ever "pending" or "responded"); it's tracked here separately so the
+    // backend's own status word is never bent to mean something it does not.
+    status: "pending",
+    declined: true,
     note: "Jonas passed — he hasn't worked with you since the 4.0 cycle.",
   },
 ];
@@ -537,11 +541,11 @@ export default function Screen() {
     { key: "requests", label: "Requests you sent · " + sent.length },
   ];
 
-  const statusChip = (status) => {
-    if (status === "answered") return { text: "Answered", color: accent, Icon: Icons.CheckCircle };
-    if (status === "pending")
-      return { text: "Awaiting reply", color: "var(--warn)", Icon: Icons.Clock };
-    return { text: "Declined", color: muted, Icon: Icons.X };
+  const statusChip = (row) => {
+    if (row.declined) return { text: "Declined", color: muted, Icon: Icons.X };
+    if (row.status === "responded")
+      return { text: "Answered", color: accent, Icon: Icons.CheckCircle };
+    return { text: "Awaiting reply", color: "var(--warn)", Icon: Icons.Clock };
   };
 
   const metric = (value, labelText, hint, strong) => (
@@ -1261,7 +1265,7 @@ export default function Screen() {
                       }
                       description={
                         query.trim()
-                          ? "Search by colleague name, or by pending, answered or declined."
+                          ? "Search by colleague name, or by pending, responded or declined."
                           : "Switch the panel above to Request and pick a colleague. Asking is the fastest way to find out what you're missing."
                       }
                       action={
@@ -1316,7 +1320,7 @@ export default function Screen() {
                     </THead>
                     <TBody>
                       {visibleSent.map((r) => {
-                        const chip = statusChip(r.status);
+                        const chip = statusChip(r);
                         const open = openReq === r.id;
                         return (
                           <React.Fragment key={r.id}>
@@ -1352,7 +1356,7 @@ export default function Screen() {
                                 </span>
                               </TD>
                               <TD className="px-4 py-4 text-right">
-                                {r.status === "answered" ? (
+                                {r.status === "responded" ? (
                                   <button
                                     type="button"
                                     className="vel-btn"
@@ -1375,7 +1379,7 @@ export default function Screen() {
                                   </button>
                                 ) : (
                                   <span className="text-[13px]" style={{ color: muted }}>
-                                    {r.status === "pending" ? "—" : "No reply"}
+                                    {r.declined ? "No reply" : "—"}
                                   </span>
                                 )}
                               </TD>
@@ -1447,7 +1451,7 @@ export default function Screen() {
                               </TR>
                             ) : null}
 
-                            {r.status === "declined" && r.note ? (
+                            {r.declined && r.note ? (
                               <TR style={{ borderBottom: "1px solid rgba(255,255,255,0.11)" }}>
                                 <TD
                                   colSpan={5}

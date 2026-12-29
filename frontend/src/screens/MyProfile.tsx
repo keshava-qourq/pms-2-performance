@@ -85,7 +85,7 @@ const INITIAL_CONSENTS = [
     id: "CNS-0012",
     purpose: "Performance review processing",
     detail: "Goals, key results and review outcomes processed to perform your employment contract.",
-    status: "granted",
+    status: "approved",
     recorded_at: "4 March 2023",
     locked: true,
     lockedNote: "Lawful basis is contract, not consent — there is nothing to withdraw here.",
@@ -94,7 +94,7 @@ const INITIAL_CONSENTS = [
     id: "CNS-0318",
     purpose: "Peer visibility of continuous feedback",
     detail: "Lets colleagues outside your reporting line read feedback written about your work.",
-    status: "granted",
+    status: "approved",
     recorded_at: "18 September 2026",
     locked: false,
   },
@@ -111,7 +111,7 @@ const INITIAL_CONSENTS = [
     id: "CNS-0441",
     purpose: "Transfer to the US analytics region",
     detail: "Pseudonymised goal data leaves the EU region for aggregate reporting in Chicago.",
-    status: "granted",
+    status: "approved",
     recorded_at: "11 August 2026",
     locked: false,
   },
@@ -124,7 +124,7 @@ const INITIAL_EXPORTS = [
     contents: "Profile, goals, feedback",
     format: "JSON",
     size: "4.2 MB",
-    status: "ready",
+    status: "completed",
     note: "Link active until 3 Nov 2026",
   },
   {
@@ -223,8 +223,8 @@ export default function Screen() {
   const [syncedAt, setSyncedAt] = React.useState("09:42 today");
 
   const statusMeta = {
-    ready: { label: "Ready", color: accent, Icon: Icons.CheckCircle },
-    preparing: { label: "Preparing", color: warn, Icon: Icons.Clock },
+    completed: { label: "Ready", color: accent, Icon: Icons.CheckCircle },
+    processing: { label: "Preparing", color: warn, Icon: Icons.Clock },
     expired: { label: "Expired", color: muted, Icon: Icons.X },
     failed: { label: "Failed", color: danger, Icon: Icons.AlertCircle },
   };
@@ -233,9 +233,9 @@ export default function Screen() {
     setConsents((prev) =>
       prev.map((c) => {
         if (c.id !== id || c.locked) return c;
-        const next = c.status === "granted" ? "withdrawn" : "granted";
+        const next = c.status === "approved" ? "withdrawn" : "approved";
         setMessage(
-          `Consent ${next === "granted" ? "granted" : "withdrawn"} — “${c.purpose}”. Recorded 30 October 2026, 09:51.`,
+          `Consent ${next === "approved" ? "granted" : "withdrawn"} — “${c.purpose}”. Recorded 30 October 2026, 09:51.`,
         );
         return { ...c, status: next, recorded_at: "30 October 2026" };
       }),
@@ -267,7 +267,7 @@ export default function Screen() {
         contents,
         format,
         size: "—",
-        status: "preparing",
+        status: "processing",
         note: "Packaging your record — usually under a minute.",
         fresh: true,
       },
@@ -279,7 +279,7 @@ export default function Screen() {
       setExports((prev) =>
         prev.map((r) =>
           r.id === ref
-            ? { ...r, status: "ready", size: "3.8 MB", note: "Link active until 13 Nov 2026" }
+            ? { ...r, status: "completed", size: "3.8 MB", note: "Link active until 13 Nov 2026" }
             : r,
         ),
       );
@@ -305,7 +305,7 @@ export default function Screen() {
   };
 
   const visibleExports = exports.filter((r) => filter === "all" || r.status === filter);
-  const grantedCount = consents.filter((c) => c.status === "granted").length;
+  const grantedCount = consents.filter((c) => c.status === "approved").length;
 
   const microLabel = "text-[11px] uppercase tracking-[0.18em]";
   const cardStyle = {
@@ -737,7 +737,7 @@ export default function Screen() {
             <CardContent className="px-6 pb-6">
               <ul className="mt-2">
                 {consents.map((c, i) => {
-                  const on = c.status === "granted";
+                  const on = c.status === "approved";
                   return (
                     <li
                       key={c.id}
@@ -915,8 +915,8 @@ export default function Screen() {
                   }}
                 >
                   <option value="all">All exports</option>
-                  <option value="ready">Ready</option>
-                  <option value="preparing">Preparing</option>
+                  <option value="completed">Ready</option>
+                  <option value="processing">Preparing</option>
                   <option value="expired">Expired</option>
                   <option value="failed">Failed</option>
                 </Select>
@@ -1037,7 +1037,7 @@ export default function Screen() {
                           <StatusTag status={row.status} />
                         </TD>
                         <TD className="py-4 text-right align-top">
-                          {row.status === "ready" ? (
+                          {row.status === "completed" ? (
                             <Button
                               type="button"
                               onClick={() => download(row)}
@@ -1054,7 +1054,7 @@ export default function Screen() {
                             </Button>
                           ) : (
                             <span className="text-xs" style={{ color: muted }}>
-                              {row.status === "preparing"
+                              {row.status === "processing"
                                 ? "Working on it"
                                 : row.status === "failed"
                                   ? "Request again"
