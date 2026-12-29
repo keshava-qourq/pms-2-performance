@@ -120,6 +120,13 @@ export default function Screen() {
               className="w-full px-3 text-sm outline-none"
               style={focusStyle("email")}
             />
+            <p
+              data-testid="email-help-text"
+              className="text-xs leading-relaxed"
+              style={{ color: brand.neutralColor }}
+            >
+              Use your work email address.
+            </p>
           </div>
           <div className="space-y-2">
             <label htmlFor="vl-password" className="block text-xs uppercase" style={label}>

@@ -27,6 +27,14 @@ describe("Login", () => {
     window.localStorage.clear();
   });
 
+  it("[AC-041] shows help text directly under the email field", () => {
+    renderLogin();
+    const emailInput = screen.getByLabelText(/work email/i);
+    const help = screen.getByTestId("email-help-text");
+    expect(help).toHaveTextContent("Use your work email address.");
+    expect(emailInput.parentElement).toContainElement(help);
+  });
+
   it("[AC-003] states email/password sign-in only, with no SSO path", () => {
     renderLogin();
     expect(screen.getByText(/single sign-on arrives in a later release/i)).toBeInTheDocument();
