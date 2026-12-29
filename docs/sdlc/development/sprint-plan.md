@@ -38,7 +38,7 @@ Capacity: 20 points · Committed: 19
 
 Deliver bulk CSV import, goal progress tracking, and feedback requests.
 
-Capacity: 20 points · Committed: 19
+Capacity: 20 points · Committed: 20
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
@@ -49,6 +49,9 @@ Capacity: 20 points · Committed: 19
 | ↳ US-005-T4 | Task | Build import upload and results UI | — | frontend-agent | — |
 | US-008 | Story | Track and update goal progress | 3 | backend-agent | US-007 |
 | US-012 | Story | Request feedback | 3 | backend-agent | US-011 |
+| US-018 | Story | Add help text under sign-in email field | 1 | frontend-agent | — |
+| ↳ US-018-T1 | Task | Add help text element | — | frontend-agent | — |
+| ↳ US-018-T2 | Task | Verify sign-in flow unaffected | — | qa-agent | — |
 
 ## Sprint 4: Sprint 4
 

@@ -13,7 +13,7 @@ build a performance management system
 <!-- sdlc:auto:start contents -->
 | Document | State |
 |---|---|
-| [Requirements](requirements/README.md) | v1 approved |
+| [Requirements](requirements/README.md) | v2 approved |
 | [Architecture](architecture/README.md) | 16 entries |
 | [Planning](planning/README.md) | 12 entries |
 | [Development](development/README.md) | 0 entries |
@@ -31,7 +31,7 @@ build a performance management system
 | [Deployment guide](deployment/deployment-guide.md) | not deployed yet |
 | [Runbook](deployment/runbook.md) | not deployed yet |
 | [Release notes](deployment/release-notes.md) | 0 releases |
-| [Traceability matrix](traceability-matrix.md) | 17 requirements |
+| [Traceability matrix](traceability-matrix.md) | 18 requirements |
 | [Changelog](CHANGELOG.md) | 3 versions |
 <!-- sdlc:auto:end contents -->
 

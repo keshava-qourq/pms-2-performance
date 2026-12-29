@@ -5,178 +5,142 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
-### REQ-TECH-STACK · approved · source: requirements:technology-stack
+### REQ-STACK · approved · source: requirements:stack
 
-Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL database, React frontend. Substitutions are not permitted.
+Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL database, React frontend. Teams must design against these exactly, with no substitutions.
 
-- Backend: FastAPI 0.115 -- clean fit for business logic over structured data (cycle phases, approval flows, RBAC, HRIS sync, CSV import, scheduled notifications); Python base eases reporting/aggregation and CSV/PDF generation; request validation helps enforce data minimisation and strict input handling for the GDPR-level standard.
-- Cloud: AWS -- gives data-residency control (e.g. EU) plus managed PostgreSQL (RDS), file storage (S3) and networking to lock down an internal tool; broad support keeps hosting/handover easy.
-- Database: PostgreSQL 16 -- highly relational data (employees, hierarchy, goals, review cycles, assessments, feedback, ratings) needs enforced relationships/transactions; handles hierarchy and rating-distribution queries; row-level controls and auditability support GDPR access/erasure; comfortable at a few thousand employees without tuning.
-- Frontend: React 19 -- form-heavy, interactive app (goal trees, configurable review forms/rating scales, 360 rater selection, three role-specific dashboards); renders dynamic, admin-configurable forms; widely known, easing staffing/maintenance.
+- Backend: FastAPI 0.115 -- fits the business logic (cycle phases, approval flows, RBAC, HRIS sync, CSV import, scheduled notifications); Python base simplifies reporting/aggregation and CSV/PDF generation; request validation supports GDPR-level data minimisation and strict input handling.
+- Cloud: AWS -- supports data residency (e.g. EU) and deletion story for a multi-region, GDPR-governed workforce; provides managed PostgreSQL (RDS), file storage (S3), and networking to lock down an internal tool; broad support eases hosting/handover.
+- Database: PostgreSQL 16 -- enforces relational integrity and transactions for employees, hierarchy, goals, cycles, assessments, feedback and ratings; handles hierarchy and rating-distribution queries; row-level controls and auditability support GDPR access/erasure; runs comfortably at a few thousand employees without tuning.
+- Frontend: React 19 -- suited to form-heavy, interactive UI (goal trees, configurable review forms/rating scales, 360 rater selection, three role-specific dashboards with charts/exports); renders dynamic, admin-configurable forms; widely known, easing staffing/maintenance.
 
 ### REQ-SERVICES · approved · source: requirements:services
 
-Three runtime services approved: Amazon S3 for file storage, Redis as a background job queue, and Redis as a cache, each required for GDPR residency and responsive, non-blocking processing.
+Three runtime services approved: S3 for file storage, Redis as a background job queue, and Redis as a cache. Required API keys/env vars are specified.
 
-- File storage: Amazon S3 (saas; env AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET) -- durable, cheap storage for uploaded CSV imports and generated CSV/PDF exports, kept in the chosen GDPR region, separate from the database.
-- Queue: Redis as a queue (container redis:7-alpine) -- runs bulk CSV import/update, HRIS sync, scheduled deadline reminders and bulk notification email sending as background jobs rather than blocking requests.
-- Cache: Redis (container redis:7-alpine) -- caches expensive org-wide completion/rating-distribution dashboard results and user sessions to keep HR reporting responsive at a few thousand employees.
-API keys needed: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET.
-
-**Related:** NFR-004, NFR-005, NFR-006
+- File storage: Amazon S3 (saas) -- env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET. Stores uploaded CSV imports and generated CSV/PDF report/review exports durably, cheaply, in the chosen GDPR region, separate from the database.
+- Queue: Redis (as a queue), container redis:7-alpine -- Backs background processing for bulk CSV import/update, HRIS sync, scheduled deadline reminders and bulk notification email sending so these do not block user requests.
+- Cache: Redis, container redis:7-alpine -- Caches expensive org-wide completion and rating-distribution dashboard results, and user sessions, to keep HR reporting responsive at a few thousand employees.
+API keys/env vars required by the app: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET.
 
 ### REQ-SCOPE · approved · source: requirements:scope
 
-Delivery scope is 'lightweight', requirements version 1. In scope: OKR-style goal tracking, personal dashboard, continuous feedback, employee profile records. Explicitly out of scope: native mobile apps, email, SSO, HRIS.
+Delivery scope is lightweight (requirements v1). In-scope capabilities centre on goal tracking, a personal dashboard, continuous feedback and employee profiles. Several previously suggested integrations are explicitly out of scope.
 
-In scope capabilities: Goal and objective setting and tracking (OKR-style); Personal dashboard of own goals and progress; Writing and viewing continuous feedback; Employee profile records.
-Out of scope -- do not design or build: Native mobile apps (iOS/Android); Email (SendGrid suggestion removed from stack); SSO (WorkOS suggestion removed from stack); HRIS (BambooHR suggestion removed from stack).
+In scope: Goal and objective setting and tracking (OKR-style); Personal dashboard of own goals and progress; Writing and viewing continuous feedback; Employee profile records.
+Out of scope -- do not design or build: Native mobile apps (iOS/Android); Email (SendGrid was removed from the stack); SSO (WorkOS was removed from the stack); HRIS (BambooHR was removed from the stack).
 
-**Related:** NFR-007, NFR-008
+### REQ-FEAT-SIGNIN · approved · source: requirements:functional:Sign-in & access
 
-### REQ-FEAT-SIGNIN · approved · source: requirements:sign-in-access
+Covers authentication and role-based access gating across the application for Employee, Manager and HR Admin roles.
 
-Registered users sign in with email and password and land on a role-appropriate page; the system enforces role-based access across Employee, Manager and HR Admin roles.
+- Sign in with email and password: Registered users log in with email and password and are routed to the landing page matching their role; incorrect credentials are refused.
+- Role-based access enforcement: System governs visibility and actions by role -- Managers see their own data and direct reports' data, HR Admins manage profiles and reporting hierarchy, Employees cannot reach administrative functions.
 
-- Sign in with email and password: registered users log in with email address and password and are taken to the landing page matching their role; incorrect credentials are refused.
-- Role-based access enforcement: system governs what each user can see and do by role -- Managers see their own data and direct reports' data, HR Admins manage profiles and the reporting hierarchy, Employees cannot reach administrative functions.
+### REQ-FEAT-DIRECTORY · approved · source: requirements:functional:Employee directory
 
-**Related:** NFR-001, NFR-002
+Covers HR Admin management of employee profiles and reporting hierarchy, bulk CSV import, and an employee's view of their own profile.
 
-### REQ-FEAT-DIRECTORY · approved · source: requirements:employee-directory
+- Create and edit employee profiles: HR Admins create profiles with required fields (name, email, role) and edit existing ones; saved changes reflect everywhere the profile is shown.
+- Maintain reporting hierarchy: HR Admins assign each employee a manager and define reporting structure; changing a manager assignment updates direct reports of both the previous and new manager.
+- Bulk import employees via CSV: HR Admins upload a CSV to create/update employees and reporting relationships; system shows a processing summary, rejects invalid/incomplete rows, and reports which rows failed and why without corrupting valid records.
+- View own employee profile: An employee can open their own profile to confirm details and see their assigned manager.
 
-HR Admins create/edit employee profiles, maintain the reporting hierarchy, and bulk import/update employees via CSV; employees can view their own profile.
+### REQ-FEAT-GOALS · approved · source: requirements:functional:Goals & objectives
 
-- Create and edit employee profiles: HR Admins create new profiles with required fields (name, email, role) and edit existing ones; saved changes reflect wherever the profile is shown.
-- Maintain reporting hierarchy: HR Admins assign each employee a manager; changing a manager assignment updates the direct reports of both the previous and new manager.
-- Bulk import employees via CSV: HR Admins upload a CSV to create/update employees and reporting relationships; system shows a processed summary, rejects invalid/incomplete rows, and reports which rows failed and why without corrupting valid records.
-- View own employee profile: an employee opens their own profile to confirm details and assigned manager.
+Covers OKR-style goal creation, progress tracking, and manager review/approval of direct reports' goals.
 
-**Related:** NFR-003, NFR-009
+- Create goals and objectives: Employees create objectives with title, description and one or more measurable key results; saved and listed among their goals; saving is prevented if title or any key result is missing.
+- Track and update goal progress: Employees update a key result's progress value or status; the goal's overall progress recalculates and saves; marking a goal complete or closed changes its status.
+- Manager review and approval of goals: Managers view objectives, key results and progress of direct reports, and approve or request changes to goals submitted for approval; approval outcome is visible to the employee; access to non-reports' goals is denied.
 
-### REQ-FEAT-GOALS · approved · source: requirements:goals-objectives
+### REQ-FEAT-DASHBOARD · approved · source: requirements:functional:My dashboard
 
-Employees create OKR-style objectives with key results, track and update progress, and managers review and approve their direct reports' goals.
+Covers the personal dashboard summarising a user's goals and progress.
 
-- Create goals and objectives: employees create objectives with title, description, and one or more measurable key results; saving is prevented if title or any key result is missing.
-- Track and update goal progress: employees update a key result's progress value or status, overall goal progress recalculates and saves; marking a goal complete/closed changes its status.
-- Manager review and approval of goals: managers view direct reports' objectives, key results and current progress, and approve or request changes on goals submitted for approval; outcome is visible to the employee; access to non-reports' goals is denied.
+- Personal goals and progress dashboard: Each user sees a dashboard summarising their active goals with progress and status, which updates as goals change; when there are no goals yet, an empty state prompts the user to create one.
 
-**Related:** NFR-002
+### REQ-FEAT-FEEDBACK · approved · source: requirements:functional:Continuous feedback
 
-### REQ-FEAT-DASHBOARD · approved · source: requirements:my-dashboard
+Covers writing feedback for a colleague, requesting feedback, and viewing feedback given/received with access restrictions.
 
-Each user sees a personal dashboard summarising their active goals, progress and status, with an empty state when no goals exist yet.
+- Write feedback for a colleague: Any logged-in user selects a colleague and writes feedback text at any time, which is saved and associated with that colleague; submitting empty feedback is prevented.
+- Request feedback: A user requests feedback from a chosen colleague, recorded so the colleague can see and respond; the requester can then view the response.
+- View feedback given and received: An employee views feedback addressed to them and feedback they have written for others; attempts to view feedback addressed to others the user is not entitled to see are denied.
 
-Personal goals and progress dashboard: dashboard updates as goals change; when there are no goals yet, an empty state prompts the user to create one.
+### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:functional:Notifications
 
-**Related:** NFR-005
+Covers in-app notifications for relevant events.
 
-### REQ-FEAT-FEEDBACK · approved · source: requirements:continuous-feedback
+- Receive in-app notifications: Logged-in users receive in-app notifications for relevant events such as feedback requests and goal updates; viewing a notification marks it as read.
 
-Any logged-in user can write feedback for a colleague at any time, request feedback from a colleague, and view feedback they have given and received.
+### REQ-FEAT-DATAPROTECTION · approved · source: requirements:functional:Data protection
 
-- Write feedback for a colleague: user selects a colleague and writes feedback text, saved and associated with that colleague; empty feedback submission is prevented.
-- Request feedback: user requests feedback from a chosen colleague; recorded so the colleague can see and respond; requester can then view the response.
-- View feedback given and received: employee views feedback addressed to them and feedback they have written for others; attempts to view feedback addressed to others not entitled are denied.
+Covers employee data access/export, HR Admin-actioned erasure requests, and consent recording with data minimisation.
 
-**Related:** NFR-002
+- Access and export own personal data: An employee requests a copy of the personal data the system holds about them and receives their profile, goals and feedback data in an exportable format.
+- Handle data erasure requests: HR Admins action an approved employee data erasure request, removing or anonymising the person's personal data in line with the retention policy; after erasure, that employee's personal data is no longer accessible in the application.
+- Record consent and minimise data: When records are created or imported, only fields necessary for performance management are stored; where consent is required for a processing purpose, the relevant consent status is recorded and can be retrieved.
 
-### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:notifications
+### NFR-001 · approved · source: requirements:nonfunctional:NFR-001
 
-Logged-in users receive in-app notifications for relevant events such as feedback requests and goal updates; viewing a notification marks it read.
-
-Receive in-app notifications: logged-in users receive in-app notifications for relevant events such as feedback requests and goal updates. Viewing a notification marks it as read.
-
-**Related:** NFR-006
-
-### REQ-FEAT-DATAPROTECTION · approved · source: requirements:data-protection
-
-Employees can access/export their own personal data; HR Admins can action erasure requests; data minimisation and consent recording apply at creation/import.
-
-- Access and export own personal data: employee requests a copy of their personal data and receives profile, goals and feedback data in an exportable format.
-- Handle data erasure requests: HR Admins action an approved employee data erasure request, removing or anonymising personal data per retention policy; after erasure that employee's personal data is no longer accessible in the application.
-- Record consent and minimise data: when records are created or imported, only fields necessary for performance management are stored; where consent is required for a processing purpose, consent status is recorded and retrievable.
-
-**Related:** NFR-003, NFR-004
-
-### NFR-001 · approved · source: requirements:NFR-001
-
-[security] Sign-in failures must deny access with a single error that does not reveal whether the email or password was wrong.
+[security] Sign-in failures must not reveal whether the email or password was wrong.
 
 When a sign-in attempt fails, the system denies access and shows a single error that does not reveal whether the email or the password was wrong.
 
-**Related:** REQ-FEAT-SIGNIN
+### NFR-002 · approved · source: requirements:nonfunctional:NFR-002
 
-### NFR-002 · approved · source: requirements:NFR-002
+[security] Role-based access control must be enforced across the whole tool, not just at sign-in.
 
-[security] Role-based access control confines data/actions to what a user's role permits across the whole tool.
+Access to data and actions is confined to what a user's role permits: managers can see only their own data and that of their direct reports, employees cannot reach HR Admin functions, and feedback is visible only to people entitled to see it, with other attempts denied.
 
-Access to data and actions is confined to what a user's role permits: managers can see only their own data and that of their direct reports, employees cannot reach HR Admin functions, and feedback is visible only to the people entitled to see it, with other attempts denied.
+### NFR-003 · approved · source: requirements:nonfunctional:NFR-003
 
-**Related:** REQ-FEAT-SIGNIN, REQ-FEAT-GOALS, REQ-FEAT-FEEDBACK, REQ-FEAT-DIRECTORY
-
-### NFR-003 · approved · source: requirements:NFR-003
-
-[privacy] Only fields relevant to performance management are collected and stored for employee records, whether created in-app or imported via CSV.
+[privacy] Only performance-management-relevant fields are collected and stored for employee records, whether created in-app or via CSV import.
 
 When an employee record is created in the app or imported from CSV, only fields relevant to performance management are collected and stored.
 
-**Related:** REQ-FEAT-DIRECTORY, REQ-FEAT-DATAPROTECTION
+### NFR-004 · approved · source: requirements:nonfunctional:NFR-004
 
-### NFR-004 · approved · source: requirements:NFR-004
+[compliance] System is designed to GDPR-level standards for sensitive, multi-region performance data, including residency, access, export, erasure and consent handling.
 
-[compliance] System designed to GDPR-level standards for sensitive, multi-region performance data, with EU data residency and access/export/erasure/consent support.
+The system is designed to GDPR-level standards for sensitive, multi-region performance data, keeping personal data in a chosen region (for example the EU) and supporting access, export, erasure and consent handling. Erasure removes or anonymises personal data in line with the organisation's retention policy. (This is traceability for a human to confirm, not legal advice.)
 
-The system is designed to GDPR-level standards for sensitive, multi-region performance data, keeping personal data in a chosen region (for example the EU) and supporting access, export, erasure and consent handling. Erasure removes or anonymises personal data in line with the organisation's retention policy.
+### NFR-005 · approved · source: requirements:nonfunctional:NFR-005
 
-**Related:** REQ-FEAT-DATAPROTECTION, REQ-SERVICES
-
-### NFR-005 · approved · source: requirements:NFR-005
-
-[performance] Dashboards and reports stay responsive for a few thousand employees by caching expensive org-wide aggregates rather than recomputing them.
+[performance] Dashboards and reports must stay responsive for a few thousand employees via caching of expensive aggregate views.
 
 Dashboards and summary views remain responsive for an organisation of a few thousand employees, with expensive org-wide completion and rating-distribution results cached rather than recomputed on every view.
 
-**Related:** REQ-FEAT-DASHBOARD, REQ-SERVICES
+### NFR-006 · approved · source: requirements:nonfunctional:NFR-006
 
-### NFR-006 · approved · source: requirements:NFR-006
-
-[performance] Bulk CSV import/update, scheduled reminders and bulk notification sending run as background jobs, not inline with user requests.
+[performance] Batch-style work must run as background jobs, not inline with user requests.
 
 Bulk CSV import and update, scheduled reminders and sending many notifications run as background jobs so they do not block a user's request.
 
-**Related:** REQ-FEAT-DIRECTORY, REQ-FEAT-NOTIFICATIONS, REQ-SERVICES
+### NFR-007 · approved · source: requirements:nonfunctional:NFR-007
 
-### NFR-007 · approved · source: requirements:NFR-007
-
-[scalability] System supports a single organisation of up to a few thousand employees with their hierarchy, goals and feedback.
+[scalability] System must support a single organisation of up to a few thousand employees.
 
 The system supports a single organisation of up to a few thousand employees along with their reporting hierarchy, goals and feedback. Target: up to a few thousand employees in one organization.
 
-**Related:** REQ-SCOPE
-
-### NFR-008 · approved · source: requirements:NFR-008
+### NFR-008 · approved · source: requirements:nonfunctional:NFR-008
 
 [compatibility] Delivered as a responsive web app for desktop and mobile browsers; no native mobile apps in this version.
 
 The application is delivered as a responsive web app usable on desktop and mobile browsers; native mobile apps are not provided in this version.
 
-**Related:** REQ-SCOPE
+### NFR-009 · approved · source: requirements:nonfunctional:NFR-009
 
-### NFR-009 · approved · source: requirements:NFR-009
-
-[maintainability] CSV import rejects only failing rows and reports reasons, without corrupting valid records.
+[maintainability] CSV import failures must be isolated to the failing rows without corrupting valid records.
 
 A CSV import that contains invalid or missing required fields rejects only the failing rows and reports which rows failed and why, without partially corrupting valid records.
-
-**Related:** REQ-FEAT-DIRECTORY
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->
-**Requirements version:** v1  
+**Requirements version:** v2  
 **Delivery scope:** lightweight  
-**Approved:** 2026-10-30
+**Approved:** 2026-12-29
 
 **Capabilities in scope:** Goal and objective setting and tracking (OKR-style), Personal dashboard of own goals and progress, Writing and viewing continuous feedback, Employee profile records
 
@@ -218,6 +182,17 @@ Users sign in to the internal tool with email and password, and the system enfor
 | AC-004 | a user is assigned the Employee role | they attempt to access HR Admin functions such as managing the employee directory | the system denies access |
 | AC-005 | a user is assigned the Manager role | they view goals and feedback | they can see their own data and that of their direct reports but not unrelated employees |
 | AC-006 | a user is assigned the HR Admin role | they access administrative functions | they can manage employee profiles and the reporting hierarchy (assumption: exact permission matrix per role to be refined) |
+
+### US-018: Add help text under sign-in email field
+
+**Priority:** low
+
+> As a registered user, I want to see a short help text under the email field on the sign-in page, so that I know to use my work email address when signing in.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-041 | the sign-in page is open | the page renders | a help text reading 'Use your work email address.' is displayed directly under the email field |
+| AC-042 | the sign-in page is open | I enter my email and password and submit as before | sign-in behaves exactly as it did before, unaffected by the added help text |
 
 ## EPIC-002: Employee Profile Records and Reporting Hierarchy
 

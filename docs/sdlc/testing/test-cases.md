@@ -5,7 +5,7 @@
 <!-- sdlc:auto:start summary -->
 22 tests · Passed 10 · Failed 0 · Skipped 0 · Not run 12
 
-Acceptance criteria covered: 7/40 · passing: 0/40
+Acceptance criteria covered: 7/42 · passing: 0/42
 <!-- sdlc:auto:end summary -->
 
 <!-- sdlc:auto:start tests -->
