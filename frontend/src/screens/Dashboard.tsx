@@ -37,21 +37,21 @@ const INITIAL_GOALS = [
         title: "Components migrated to design tokens",
         current_value: 86,
         target_value: 120,
-        status: "on_track",
+        status: "in_progress",
       },
       {
         id: "kr-2",
         title: "Joint design reviews run with engineering",
         current_value: 14,
         target_value: 20,
-        status: "on_track",
+        status: "in_progress",
       },
       {
         id: "kr-3",
         title: "Product teams onboarded to the kit",
         current_value: 2,
         target_value: 3,
-        status: "at_risk",
+        status: "in_progress",
       },
     ],
   },
@@ -70,21 +70,21 @@ const INITIAL_GOALS = [
         title: "First-week activation rate (%)",
         current_value: 41,
         target_value: 62,
-        status: "at_risk",
+        status: "in_progress",
       },
       {
         id: "kr-5",
         title: "Onboarding checklists completed",
         current_value: 28,
         target_value: 80,
-        status: "at_risk",
+        status: "in_progress",
       },
       {
         id: "kr-6",
         title: "In-product tour sessions started",
         current_value: 320,
         target_value: 900,
-        status: "at_risk",
+        status: "in_progress",
       },
     ],
   },
@@ -103,21 +103,21 @@ const INITIAL_GOALS = [
         title: "Coaching sessions held",
         current_value: 9,
         target_value: 16,
-        status: "on_track",
+        status: "in_progress",
       },
       {
         id: "kr-8",
         title: "Portfolio reviews completed",
         current_value: 3,
         target_value: 4,
-        status: "on_track",
+        status: "in_progress",
       },
       {
         id: "kr-9",
         title: "Promotion cases drafted",
         current_value: 1,
         target_value: 2,
-        status: "on_track",
+        status: "in_progress",
       },
     ],
   },
@@ -136,14 +136,14 @@ const INITIAL_GOALS = [
         title: "Escalations avoided per month",
         current_value: 8,
         target_value: 30,
-        status: "on_track",
+        status: "in_progress",
       },
       {
         id: "kr-11",
         title: "Root-cause fixes shipped",
         current_value: 1,
         target_value: 5,
-        status: "on_track",
+        status: "in_progress",
       },
     ],
   },
@@ -162,21 +162,21 @@ const INITIAL_GOALS = [
         title: "Page templates reviewed",
         current_value: 48,
         target_value: 48,
-        status: "done",
+        status: "completed",
       },
       {
         id: "kr-13",
         title: "Critical issues logged and triaged",
         current_value: 31,
         target_value: 31,
-        status: "done",
+        status: "completed",
       },
       {
         id: "kr-14",
         title: "Teams briefed on findings",
         current_value: 12,
         target_value: 12,
-        status: "done",
+        status: "completed",
       },
     ],
   },
@@ -195,14 +195,14 @@ const INITIAL_GOALS = [
         title: "Panel participants recruited",
         current_value: 6,
         target_value: 24,
-        status: "at_risk",
+        status: "in_progress",
       },
       {
         id: "kr-16",
         title: "Sessions run and written up",
         current_value: 2,
         target_value: 12,
-        status: "at_risk",
+        status: "in_progress",
       },
     ],
   },
@@ -833,7 +833,11 @@ export default function Screen() {
                   {visibleGoals.map((g, idx) => {
                     const p = goalProgress(g);
                     const open = openGoal === g.id;
-                    const onTarget = g.key_results.filter((kr) => kr.status !== "at_risk").length;
+                    const onTarget = g.key_results.filter((kr) => {
+                      if (kr.status === "completed") return true;
+                      if (!kr.target_value) return true;
+                      return Math.round((kr.current_value / kr.target_value) * 100) >= paceValue;
+                    }).length;
                     const done = g.status === "completed";
                     return (
                       <li
@@ -1004,16 +1008,16 @@ export default function Screen() {
                                         <PaceMeter
                                           value={pct}
                                           pace={paceValue}
-                                          muted={kr.status === "at_risk"}
+                                          muted={kr.status !== "completed" && pct < paceValue}
                                         />
                                       </span>
                                       <span
                                         className="w-[74px] shrink-0 text-right text-[11px] uppercase tracking-[0.1em]"
                                         style={{ color: "var(--pm-muted)" }}
                                       >
-                                        {kr.status === "done"
+                                        {kr.status === "completed"
                                           ? "Done"
-                                          : kr.status === "at_risk"
+                                          : pct < paceValue
                                             ? "At risk"
                                             : "On track"}
                                       </span>
